@@ -1,0 +1,160 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "IBM Plex Sans", "Noto Sans Devanagari", "Noto Sans Telugu", system-ui, -apple-system, sans-serif;
+  --font-display: "Bricolage Grotesque", "Noto Sans Devanagari", "Noto Sans Telugu", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+}
+
+:root {
+  --background: #f6f8f7;
+  --foreground: #10201c;
+  --card: #ffffff;
+  --card-foreground: #10201c;
+  --popover: #ffffff;
+  --popover-foreground: #10201c;
+  --primary: #0f5c4d;
+  --primary-foreground: #ffffff;
+  --secondary: #ecf2ef;
+  --secondary-foreground: #14332c;
+  --muted: #eef3f0;
+  --muted-foreground: #516660;
+  --accent: #e3efe9;
+  --accent-foreground: #0d4a3e;
+  --destructive: #b91c1c;
+  --destructive-foreground: #ffffff;
+  --border: #dce5e1;
+  --input: #cbd8d2;
+  --ring: #0f5c4d;
+  --warning: #b45309;
+  --warning-foreground: #ffffff;
+  --success: #15803d;
+  --success-foreground: #ffffff;
+  --info: #1d4ed8;
+  --info-foreground: #ffffff;
+}
+
+body.large-text-mode {
+  font-size: 18px;
+}
+
+body.large-text-mode input,
+body.large-text-mode select,
+body.large-text-mode textarea,
+body.large-text-mode button {
+  font-size: 1rem;
+}
+
+body.high-contrast-mode {
+  --background: #000000;
+  --foreground: #ffffff;
+  --card: #0a0d0c;
+  --card-foreground: #ffffff;
+  --popover: #0a0d0c;
+  --popover-foreground: #ffffff;
+  --primary: #facc15;
+  --primary-foreground: #000000;
+  --secondary: #181c1a;
+  --secondary-foreground: #ffffff;
+  --muted: #161918;
+  --muted-foreground: #d4ddd9;
+  --accent: #1f2924;
+  --accent-foreground: #facc15;
+  --destructive: #ff5c5c;
+  --destructive-foreground: #000000;
+  --border: #72857f;
+  --input: #8fa39c;
+  --ring: #facc15;
+  --warning: #fbbf24;
+  --warning-foreground: #000000;
+  --success: #4ade80;
+  --success-foreground: #000000;
+  --info: #60a5fa;
+  --info-foreground: #000000;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    line-height: 1.55;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  aside,
+  nav,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}

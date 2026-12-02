@@ -1,0 +1,34 @@
+{
+  "name": "ruralclinic-pharmacy",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "concurrently -n api,web -c green,cyan \"npm:server\" \"vite --open\"",
+    "dev": "concurrently -n api,web -c green,cyan \"npm:server\" \"vite\"",
+    "server": "node backend/server.js",
+    "client": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "express": "^5.3.0",
+    "i18next": "^27.2.10",
+    "i18next-browser-languagedetector": "^8.3.1",
+    "lucide-react": "^1.86.0",
+    "mongodb": "^7.9.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-i18next": "^18.0.3",
+    "tailwind-merge": "^3.7.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^5.0.0",
+    "concurrently": "^10.0.7",
+    "tailwindcss": "^4.3.5",
+    "vite": "^7.0.0"
+  }
+}

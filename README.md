@@ -1,0 +1,306 @@
+# RuralClinic Pharmacy
+
+A clinical prescription dispensing, inventory safety, and stock-alert portal built for rural clinics. It pairs a **React 19 + Vite 7 + Tailwind CSS v4** frontend with an **Express 5** REST API backed by a **dual-driver store** (MongoDB primary with automatic `node:sqlite` fallback).
+
+> Looking for architecture diagrams, full REST payload schemas, validation rules, and the component catalog? See [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md).
+
+---
+
+## Core Capabilities
+
+- **Prescription Management**: Multi-step prescription creation (`NewPrescriptionPage`) with inventory autocomplete and client/server validation, plus an interactive diff-tracking editor (`EditPrescriptionPage`) that guards already-dispensed records.
+- **Smart Inventory Matching**: 4-tier matching engine (`exact` = 100%, `generic` = 85%, `alternative` = 60%, `unmatched` = 0%) that selects optimal batches with sufficient stock and flags substitutions or shortages for staff review.
+- **Dispensing & Audit Logs**: 4-step physical verification and pharmacist authorization (`Staff ID`) workflow (`DispensePage`) featuring an atomic pre-dispense out-of-stock guard, printable receipts, and searchable/expandable dispensing audit logs (`HistoryPage`).
+- **Stock Alert & Notification Tracking**: Automatic creation, severity escalation (`warning` vs `critical`), and auto-resolution of low-stock and out-of-stock alerts (`AlertsPage`), including per-channel (`sms`, `email`, `slack`) delivery status tracking and 30-second auto-refresh.
+- **Multi-Language & Accessibility**: Built-in **English (`en`)**, **Hindi (`hi`)**, and **Telugu (`te`)** translations (`i18next`), plus **Large-Text Mode** (`18px` base scale) and **High-Contrast Mode** persisted in `localStorage`.
+
+---
+
+## Tech Stack
+
+| Layer | Technologies |
+|---|---|
+| **Frontend** | React 19 (`react` `^19.2.0`), Vite 7 (`^7.0.0`), Tailwind CSS v4 (`@tailwindcss/vite` `^4.3.5`), shadcn/ui-style primitives (`class-variance-authority`, `clsx`, `tailwind-merge`), Lucide icons (`lucide-react` `^1.86.0`) |
+| **Internationalization** | `i18next` (`^27.2.10`), `react-i18next` (`^18.0.3`), `i18next-browser-languagedetector` (`^8.3.1`) |
+| **Backend** | Express 5 (`express` `^5.3.0`), ESM (`"type": "module"`) |
+| **Database** | **MongoDB** primary (`mongodb` Node.js driver `^7.9.1`) + **`node:sqlite`** (`DatabaseSync` WAL mode) automatic fallback |
+
+---
+
+## Prerequisites
+
+1. **Node.js `>= 22.5`** — Required for Node's built-in `node:sqlite` module (`DatabaseSync`) and enforced by `start.bat`.
+2. **MongoDB Server & `mongosh` (Optional)** — Recommended on Windows (for example, via **WinGet** or the official MongoDB Community installer) when running with MongoDB as the primary store at `mongodb://127.0.0.1:27017`.
+   - When `DB_DRIVER=auto` (the default), if MongoDB is not installed or stopped, the backend automatically falls back to a local SQLite file at `backend/data/pharmacy.db`.
+
+---
+
+## Quick Start & Scripts
+
+### Option 1: Windows One-Click Launcher
+
+Double-click or run `start.bat` from the project root. It verifies `node >= 22.5`, runs `npm install` on first launch if `node_modules` is missing, and executes `npm start`.
+
+### Option 2: CLI
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Optional: configure environment variables
+copy .env.example .env
+
+# 3. Start backend API (127.0.0.1:5000) + Vite dev server (localhost:5173)
+npm run dev
+```
+
+- **Web App**: `http://localhost:5173`
+- **API Base**: `http://127.0.0.1:5000/api` (Vite forwards `/api/*` automatically in dev mode)
+
+---
+
+## Running on Another System (Easy Step-by-Step Guide)
+
+Follow these simple steps to copy and run RuralClinic Pharmacy on any brand-new Windows, macOS, or Linux computer.
+
+### Step 1: Clone or Copy the Project Files
+- **Clone from GitHub (recommended)**:
+  ```bash
+  git clone https://github.com/CypherNinjaa/ruralclinic-pharmacy.git
+  cd ruralclinic-pharmacy
+  ```
+- **Or copy the folder manually** onto the new computer (for example, `D:\ruralclinic-pharmacy` or `~/ruralclinic-pharmacy`). You do **not** need to copy `node_modules/`, `dist/`, `backend/data/`, or `.env` — those are generated automatically on the new machine.
+
+### Step 2: Install Node.js (`22.5` or newer)
+1. Check if Node.js is already installed:
+   ```bash
+   node -v
+   ```
+2. If missing or older than `v22.5`, install the latest Node.js LTS:
+   - **Windows (WinGet)**:
+     ```powershell
+     winget install OpenJS.NodeJS.LTS
+     ```
+     *(Or download the installer from `https://nodejs.org`, then reopen your terminal.)*
+   - **macOS (Homebrew)**:
+     ```bash
+     brew install node
+     ```
+   - **Linux (Ubuntu/Debian)**: Install Node.js 22+ from `https://nodejs.org` or NodeSource.
+
+### Step 3: Install MongoDB (Optional — Works Without It Too!)
+The app uses **MongoDB by default** and **automatically falls back to built-in SQLite** if MongoDB is not installed (`DB_DRIVER=auto`).
+
+- **Option A — With MongoDB (Recommended for clinics)**:
+  - **Windows (WinGet)**:
+    ```powershell
+    winget install --id MongoDB.Server -e --source winget --accept-source-agreements --accept-package-agreements
+    winget install --id MongoDB.Shell -e --source winget --accept-source-agreements --accept-package-agreements
+    ```
+    After installing, the `MongoDB` Windows service starts automatically on `127.0.0.1:27017`. Verify with:
+    ```powershell
+    mongosh --quiet --eval "db.runCommand({ ping: 1 })"
+    ```
+  - **macOS**: `brew tap mongodb/brew && brew install mongodb-community && brew services start mongodb-community`
+  - **Linux**: Install `mongodb-org` and run `sudo systemctl enable --now mongod`.
+- **Option B — Zero-Setup SQLite Fallback (Skip installing MongoDB)**:
+  - Do nothing extra! When you start the project without MongoDB running, the backend automatically saves data locally to `backend/data/pharmacy.db`.
+
+### Step 4: Install Dependencies & Start the App
+Open a terminal inside the `ruralclinic-pharmacy` folder and run:
+
+```bash
+npm install
+npm run dev
+```
+
+*(On Windows, you can also just double-click **`start.bat`** — it automatically checks Node.js, installs `node_modules` on the first run, starts both backend and frontend, and opens your browser!)*
+
+On first launch against an empty database, the backend automatically seeds **10 sample medicines** and **5 demo prescriptions** (`DEMO-RX-001` to `DEMO-RX-005`).
+
+### Step 5: Verify Everything Is Working
+1. Open **`http://localhost:5173`** in any browser.
+2. Check the bottom-left sidebar badge:
+   - **MongoDB Connected** (green dot) means it is reading/writing to MongoDB.
+   - **SQLite Local** (amber dot) means it is running in built-in SQLite fallback mode.
+3. Optional health check URL: open **`http://127.0.0.1:5000/api/health`** — you should see `"status": "ok"` and `"dbState": "connected"`.
+
+### Optional: Open from Another Device on the Same Clinic Wi-Fi/LAN
+1. Copy `.env.example` to `.env` and set `HOST=0.0.0.0`.
+2. Start the server (`npm run server`) and run the frontend with host exposure (`npx vite --host`).
+3. Access the app from other tablets/PCs on the clinic network using `http://<host-pc-local-ip>:5173`.
+
+### Available npm Scripts
+
+| Script | Command | Description |
+|---|---|---|
+| `npm run dev` | `concurrently -n api,web -c green,cyan "npm:server" "vite"` | Starts Express API and Vite dev server concurrently |
+| `npm start` | `concurrently -n api,web -c green,cyan "npm:server" "vite --open"` | Starts API + Vite dev server and opens the browser |
+| `npm run server` | `node backend/server.js` | Runs the Express 5 API server only |
+| `npm run client` | `vite` | Runs the Vite frontend dev server only |
+| `npm run build` | `vite build` | Builds production frontend bundle into `dist/` |
+| `npm run preview` | `vite preview` | Previews the production frontend build locally |
+
+---
+
+## Environment Variables
+
+Copy `.env.example` to configure settings. Vite reads `VITE_*` variables from `.env` automatically; backend variables are read from `process.env` (pass via shell or `node --env-file=.env backend/server.js`).
+
+| Variable | Default | Description |
+|---|---|---|
+| `VITE_API_URL` | `""` (uses `/api`) | Frontend API base URL. Leave empty in local dev to use Vite's `/api` proxy; set to a full URL (e.g., `https://api.example.com/api`) for external deployments. |
+| `PORT` | `5000` | Port for the Express HTTP server. |
+| `HOST` | `127.0.0.1` | Host interface bound by the Express server. |
+| `DB_DRIVER` | `auto` | Database mode: `"auto"` (MongoDB primary with SQLite fallback), `"mongodb"` (require MongoDB), or `"sqlite"` (force local SQLite). |
+| `MONGO_URI` | `mongodb://127.0.0.1:27017` | MongoDB connection string. |
+| `MONGO_DB` | `ruralclinic_pharmacy` | MongoDB database name. |
+| `DB_FILE` | `backend/data/pharmacy.db` | SQLite file path used in `sqlite` or fallback mode. |
+| `CORS_ORIGIN` | *(unset)* | Allowed `Access-Control-Allow-Origin` value (e.g., `http://localhost:5173`). Omit when using the same-origin Vite proxy. |
+
+---
+
+## Project Directory Layout
+
+```text
+ruralclinic-pharmacy/
+├── .env.example
+├── index.html
+├── package.json
+├── README.md
+├── start.bat
+├── vite.config.js
+├── docs/
+│   └── DOCUMENTATION.md             # Full architecture, DB, API & component docs
+├── public/
+│   ├── clinic-hero-banner.jpg
+│   ├── favicon.svg
+│   └── medicine-inventory-banner.jpg
+├── backend/
+│   ├── data/                        # Runtime SQLite storage (pharmacy.db)
+│   ├── db.js                        # Dual-driver store (MongoDB + node:sqlite)
+│   ├── demo.js                      # Seeds 5 demo prescriptions via API
+│   ├── seed.js                      # Seeds 10 sample medicines into inventory
+│   ├── server.js                    # Express 5 REST API (/api/*) & bootstrap
+│   └── validators.js                # Shared prescription & inventory validators
+└── src/
+    ├── App.jsx                      # Tab router & top-level shell state
+    ├── index.css                    # Clinical Daylight Apothecary tokens & modes
+    ├── main.jsx                     # React root & persisted accessibility classes
+    ├── components/
+    │   ├── layout/
+    │   │   ├── AccessibilityDialog.jsx
+    │   │   └── AppShell.jsx         # Sidebar, mobile nav, LanguageSwitcher, DB pill
+    │   ├── shared/
+    │   │   ├── EmptyState.jsx
+    │   │   ├── LoadingSkeleton.jsx
+    │   │   ├── MetricStrip.jsx
+    │   │   ├── PageHeader.jsx
+    │   │   ├── PrescriptionItemCard.jsx
+    │   │   ├── PrescriptionQueueCard.jsx
+    │   │   ├── RestockDialog.jsx
+    │   │   ├── StatusBadge.jsx
+    │   │   ├── StepProgress.jsx
+    │   │   ├── StockLevelBar.jsx
+    │   │   └── ValidationSummary.jsx
+    │   └── ui/
+    │       ├── alert.jsx
+    │       ├── badge.jsx
+    │       ├── button.jsx
+    │       ├── card.jsx
+    │       ├── dialog.jsx
+    │       ├── input.jsx
+    │       ├── label.jsx
+    │       ├── select.jsx
+    │       ├── separator.jsx
+    │       ├── switch.jsx
+    │       ├── table.jsx
+    │       ├── tabs.jsx
+    │       └── textarea.jsx
+    ├── lib/
+    │   ├── api.js                   # Typed fetch wrapper for /api/*
+    │   ├── i18n.js                  # EN / HI / TE translations & detector
+    │   ├── utils.js                 # cn() & date/time formatters
+    │   └── validation.js            # Client-side form validation rules
+    └── pages/
+        ├── AlertsPage.jsx
+        ├── DispensePage.jsx
+        ├── EditPrescriptionPage.jsx
+        ├── HistoryPage.jsx
+        ├── InventoryPage.jsx
+        ├── NewPrescriptionPage.jsx
+        └── OverviewPage.jsx
+```
+
+---
+
+## API Endpoints Summary
+
+All endpoints are served under `/api`. See [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md#3-complete-rest-api-reference) for full query parameters, request bodies, and response schemas.
+
+| Group | Method & Path | Purpose |
+|---|---|---|
+| **Health & Summary** | `GET /api/health` | Backend status, active DB driver (`mongodb` / `sqlite`), and target |
+| | `GET /api/dashboard/summary` | Inventory/prescription/alert metrics, queue, watchlist, recent activity |
+| **Inventory** | `GET /api/inventory` | Paginated inventory list with `search`, `form`, `lowStock`, `outOfStock` filters |
+| | `POST /api/inventory` | Add a new medicine batch (returns `409` on duplicate name + strength) |
+| | `PUT /api/inventory/:id` | Update inventory details and synchronize stock alerts |
+| | `PUT /api/inventory/:id/threshold` | Update `reorderThreshold` and auto-sync/resolve stock alerts |
+| | `PUT /api/inventory/:id/restock` | Increment stock quantity (and optional batch/expiry) & sync alerts |
+| | `DELETE /api/inventory/:id` | Remove an inventory item and auto-resolve its open alerts |
+| **Prescriptions** | `GET /api/prescriptions` | Paginated prescriptions with `status` and `search` filters |
+| | `POST /api/prescriptions` | Create a new prescription (`409` if `prescriptionId` already exists) |
+| | `GET /api/prescriptions/:id` | Fetch a single prescription by `prescriptionId` |
+| | `PUT /api/prescriptions/:id` | Update a non-dispensed prescription (clears stale match record) |
+| | `DELETE /api/prescriptions/:id` | Delete a non-dispensed prescription and un-dispensed match record |
+| **Matching & Dispensing** | `POST /api/prescriptions/:id/match` | Run 4-tier inventory matching and save/update dispensing record |
+| | `GET /api/prescriptions/:id/record` | Retrieve stored matching/dispensing record |
+| | `POST /api/prescriptions/:id/dispense` | Atomically validate, deduct stock, update alerts, and finalize dispense |
+| | `GET /api/dispensing/logs` | Paginated audit logs of completed/flagged dispenses |
+| **Alerts** | `GET /api/prescriptions/alerts/inventory` | Live list of low-stock and out-of-stock inventory items |
+| | `GET /api/alerts/log` | Paginated alert history filtered by `resolved`, `severity`, `alertType` |
+| | `PUT /api/alerts/log/:id/resolve` | Manually mark an open alert as resolved |
+| | `PUT /api/alerts/log/:id/channel` | Update `sms` / `email` / `slack` notification delivery status |
+
+---
+
+## Demo Data Overview
+
+When the backend starts against an empty database, `backend/seed.js` and `backend/demo.js` automatically populate sample data once:
+
+### 10 Sample Inventory Medicines (`backend/seed.js`)
+
+Default `reorderThreshold` is `10` and `expiryDate` is `2027-12-31`.
+
+| Medicine | Generic Name | Form & Strength | Initial Stock | Shelf / Batch |
+|---|---|---|---|---|
+| **Paracetamol** | Acetaminophen | Tablet `500mg` | `240` units *(230 after demo)* | `Shelf A-1` / `BATCH-A-1` |
+| **Amoxicillin** | Amoxicillin | Capsule `500mg` | `6` units *(3 after demo — low stock)* | `Shelf A-2` / `BATCH-A-2` |
+| **Ibuprofen** | Ibuprofen | Tablet `400mg` | `120` units | `Shelf A-3` / `BATCH-A-3` |
+| **Metformin** | Metformin Hydrochloride | Tablet `500mg` | `90` units | `Shelf B-1` / `BATCH-B-1` |
+| **Amlodipine** | Amlodipine Besylate | Tablet `5mg` | `0` units *(out of stock)* | `Shelf B-2` / `BATCH-B-2` |
+| **Cetirizine** | Cetirizine Hydrochloride | Tablet `10mg` | `60` units *(55 after demo)* | `Shelf B-3` / `BATCH-B-3` |
+| **Omeprazole** | Omeprazole | Capsule `20mg` | `8` units *(low stock)* | `Shelf C-1` / `BATCH-C-1` |
+| **ORS** | Oral Rehydration Salts | Powder `21g` | `150` units *(145 after demo)* | `Shelf C-2` / `BATCH-C-2` |
+| **Azithromycin** | Azithromycin | Tablet `500mg` | `30` units | `Shelf C-3` / `BATCH-C-3` |
+| **Salbutamol Syrup** | Salbutamol | Syrup `2mg/5ml` | `12` bottles | `Shelf D-1` / `BATCH-D-1` |
+
+### 5 Demo Prescriptions (`backend/demo.js`)
+
+| ID | Patient | Doctor & Diagnosis | Items | Initial Workflow State |
+|---|---|---|---|---|
+| `DEMO-RX-001` | Ramesh Kumar (42y, `PT-1001`) | Dr. Anita Sharma — Viral fever with dehydration | Paracetamol 500mg (`10`), ORS 21g (`5`) | **Dispensed** (`STAFF-01`) |
+| `DEMO-RX-002` | Lakshmi Devi (35y, `PT-1002`) | Dr. Anita Sharma — Throat infection | Amoxicillin 500mg (`3`), Cetirizine 10mg (`5`) | **Dispensed** (`STAFF-01`) |
+| `DEMO-RX-003` | Suresh Patel (58y, `PT-1003`) | Dr. Vikram Rao — Type 2 diabetes, hypertension | Metformin 500mg (`60`), Amlodipine 5mg (`30`) | **Matched** (Amlodipine out of stock) |
+| `DEMO-RX-004` | Priya Reddy (29y, `PT-1004`) | Dr. Vikram Rao — Acid reflux | Omeprazole 20mg (`14`) | **Pending** |
+| `DEMO-RX-005` | Mohan Singh (9y, `PT-1005`) | Dr. Anita Sharma — Wheezing, chest infection | Salbutamol Syrup 2ml (`1`), Azithromycin 500mg (`3`) | **Pending** |
+
+---
+
+## Troubleshooting
+
+- **Node.js version error (`node:sqlite` missing)**: Ensure Node.js `>= 22.5` is installed (`node -v`). Earlier Node releases do not include `node:sqlite`.
+- **SQLite fallback active instead of MongoDB**: If the sidebar footer reads **SQLite Local** instead of **MongoDB Connected**, MongoDB was unreachable at `MONGO_URI` (`mongodb://127.0.0.1:27017`) within the 3-second timeout. Start the MongoDB service or set `DB_DRIVER=mongodb` to fail fast with the exact connection error.
+- **API connection refused / proxy `ECONNREFUSED` in Vite**: Start both processes together with `npm run dev`, or ensure `npm run server` is running on `127.0.0.1:5000` before starting `npm run client`.
+- **Resetting demo & inventory data**: Stop the server, delete `backend/data/pharmacy.db` (and `-wal`/`-shm` files) in SQLite mode or drop the `ruralclinic_pharmacy` database in MongoDB, then restart `npm run server` to re-run `seedInventory()` and `seedDemo()`.
+- **Backend `.env` values not picked up**: `backend/server.js` reads `process.env` directly without `dotenv`. Export variables in your shell or run `node --env-file=.env backend/server.js`.
