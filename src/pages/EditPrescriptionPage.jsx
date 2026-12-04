@@ -74,26 +74,46 @@ export function EditPrescriptionPage({
   const [reopening, setReopening] = useState(false);
   const [appendOpen, setAppendOpen] = useState(false);
   const [loadError, setLoadError] = useState(null);
+  const [searchInfo, setSearchInfo] = useState(null);
   const [saveSuccess, setSaveSuccess] = useState(null);
   const [matchResult, setMatchResult] = useState(null);
 
-  const loadEditableList = useCallback(async () => {
+  const loadEditableList = useCallback(async (searchQuery = "") => {
     try {
-      const res = await listPrescriptions({ limit: 30 });
-      setEditableList(
-        (res.data || []).filter((p) => p.status !== "dispensed"),
-      );
+      const clean = String(searchQuery || "").trim();
+      const res = await listPrescriptions({
+        search: clean || undefined,
+        limit: 50,
+      });
+      const allMatches = res.data || [];
+      const editable = allMatches.filter((p) => p.status !== "dispensed");
+      setEditableList(editable);
+      if (clean && allMatches.length === 0 && res.meta?.hasNoPrescriptions) {
+        setSearchInfo(res.meta.emptyMessage);
+      } else if (clean && editable.length === 0 && allMatches.length > 0) {
+        setSearchInfo(
+          `${allMatches[0].patientName} (${allMatches[0].patientId}) only has dispensed read-only prescription(s).`,
+        );
+      } else {
+        setSearchInfo(null);
+      }
     } catch {
       // ignore list errors
     }
   }, []);
 
   useEffect(() => {
-    loadEditableList();
+    const timer = setTimeout(() => {
+      loadEditableList(lookupId);
+    }, 140);
+    return () => clearTimeout(timer);
+  }, [loadEditableList, lookupId]);
+
+  useEffect(() => {
     listInventory({ limit: 150 })
       .then((res) => setCatalog(res.data || []))
       .catch(() => {});
-  }, [loadEditableList]);
+  }, []);
 
   const loadPrescription = useCallback(async (id) => {
     const cleanId = String(id || "").trim();
@@ -149,6 +169,52 @@ export function EditPrescriptionPage({
       setLoading(false);
     }
   }, []);
+
+  const handleLookupSubmit = async (e) => {
+    e.preventDefault();
+    const q = lookupId.trim();
+    if (!q) return;
+    setLoadError(null);
+    setSearchInfo(null);
+    setLoading(true);
+    try {
+      const res = await listPrescriptions({ search: q, limit: 50 });
+      const matches = res.data || [];
+      const exactRx = matches.find(
+        (m) => m.prescriptionId?.toLowerCase() === q.toLowerCase(),
+      );
+      if (exactRx) {
+        setLoading(false);
+        await loadPrescription(exactRx.prescriptionId);
+        return;
+      }
+      const editableMatches = matches.filter((m) => m.status !== "dispensed");
+      setEditableList(editableMatches);
+      if (editableMatches.length === 1) {
+        setLoading(false);
+        await loadPrescription(editableMatches[0].prescriptionId);
+        return;
+      }
+      if (matches.length === 1) {
+        setLoading(false);
+        await loadPrescription(matches[0].prescriptionId);
+        return;
+      }
+      if (matches.length === 0) {
+        if (res.meta?.hasNoPrescriptions) {
+          setSearchInfo(res.meta.emptyMessage);
+        } else {
+          setLoadError(
+            `No patient or prescription found matching "${q}" by phone number, patient name, patient ID, or RX ID.`,
+          );
+        }
+      }
+    } catch (err) {
+      setLoadError(err.message || "Search failed.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (initialPrescriptionId) {
@@ -308,7 +374,7 @@ export function EditPrescriptionPage({
     <div className="space-y-6">
       <PageHeader
         title={t("prescription.form.prefilled_title")}
-        subtitle={t("prescription.form.enter_rx_id")}
+        subtitle="Type a phone number, patient name, patient ID, or prescription ID — results update automatically"
       />
 
       <datalist id="edit-medicine-catalog">
@@ -320,41 +386,59 @@ export function EditPrescriptionPage({
       <Card>
         <CardContent className="pt-5 space-y-4">
           <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              loadPrescription(lookupId);
-            }}
+            onSubmit={handleLookupSubmit}
             className="flex flex-col gap-2 sm:flex-row"
           >
-            <Input
-              id="lookup-prescription-id"
-              value={lookupId}
-              onChange={(e) => setLookupId(e.target.value)}
-              placeholder="e.g. DEMO-RX-004"
-              className="flex-1 font-mono"
-            />
-            <Button type="submit" disabled={loading || !lookupId.trim()}>
-              <Search className="h-4 w-4" />
-              {loading ? t("common.loading") : t("prescription.form.load_rx")}
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                id="lookup-prescription-id"
+                value={lookupId}
+                onChange={(e) => {
+                  setLookupId(e.target.value);
+                  setLoadError(null);
+                }}
+                placeholder="Type phone (9800001004), name, PT-1004, or RX ID — searches automatically"
+                className="pl-9 font-mono"
+              />
+            </div>
+            <Button type="submit" variant="outline" disabled={loading || !lookupId.trim()}>
+              {loading ? t("common.loading") : "Open Exact Match"}
             </Button>
           </form>
 
-          {editableList.length > 0 && (
+          {editableList.length > 0 ? (
             <div className="space-y-2">
               <p className="text-xs font-medium text-muted-foreground">
-                Editable prescriptions ({editableList.length})
+                {lookupId.trim()
+                  ? `Matching editable prescriptions (${editableList.length})`
+                  : `Editable prescriptions (${editableList.length})`}
               </p>
               <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                {editableList.slice(0, 4).map((rx) => (
-                  <PrescriptionQueueCard
-                    key={rx.prescriptionId}
-                    prescription={rx}
-                    actionLabel={t("overview.actions.edit_rx")}
-                    onAction={loadPrescription}
-                  />
-                ))}
+                {(lookupId.trim() ? editableList : editableList.slice(0, 6)).map(
+                  (rx) => (
+                    <PrescriptionQueueCard
+                      key={rx.prescriptionId}
+                      prescription={rx}
+                      actionLabel={t("overview.actions.edit_rx")}
+                      onAction={loadPrescription}
+                    />
+                  ),
+                )}
               </div>
             </div>
+          ) : searchInfo ? (
+            <Alert
+              variant="info"
+              title="No editable prescriptions for this patient"
+              message={searchInfo}
+            />
+          ) : (
+            lookupId.trim() && (
+              <p className="text-xs text-muted-foreground">
+                No patient or prescription matched &ldquo;{lookupId.trim()}&rdquo;
+              </p>
+            )
           )}
         </CardContent>
       </Card>

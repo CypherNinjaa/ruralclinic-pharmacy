@@ -132,7 +132,10 @@ export async function attachAuth(req, res, next) {
       return next();
     }
     const user = await Users.get(session.userId);
-    if (!user) return next();
+    if (!user || user.blocked) {
+      if (user?.blocked) await Sessions.remove(token);
+      return next();
+    }
     req.authToken = token;
     req.user = sanitizeUser(user);
   } catch {
@@ -467,4 +470,43 @@ export async function updateUserProfile(
   });
 
   return { errors: [], user: sanitizeUser(saved) };
+}
+
+export async function setUserBlocked(userId, blocked) {
+  const existing = await Users.get(userId);
+  if (!existing) return { notFound: true };
+
+  const isBlocked = Boolean(blocked);
+  const ts = new Date().toISOString();
+  const updated = await Users.save(existing._id, {
+    ...existing,
+    blocked: isBlocked,
+    blockedAt: isBlocked ? ts : null,
+    updatedAt: ts,
+  });
+
+  if (isBlocked) {
+    const allSessions = await Sessions.all();
+    await Promise.all(
+      allSessions
+        .filter((s) => s.userId === existing._id)
+        .map((s) => Sessions.remove(s._id)),
+    );
+  }
+
+  return { user: sanitizeUser(updated) };
+}
+
+export async function deleteUserAccount(userId) {
+  const existing = await Users.get(userId);
+  if (!existing) return { notFound: true };
+
+  await Users.remove(existing._id);
+  const allSessions = await Sessions.all();
+  await Promise.all(
+    allSessions
+      .filter((s) => s.userId === existing._id)
+      .map((s) => Sessions.remove(s._id)),
+  );
+  return { deletedUser: sanitizeUser(existing) };
 }

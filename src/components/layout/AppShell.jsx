@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   User,
   UserCog,
+  Users,
 } from "lucide-react";
 import { cn } from "../../lib/utils.js";
 import { Badge } from "../ui/badge.jsx";
@@ -83,9 +84,10 @@ export function AppShell({
         { id: "overview", label: t("app.tabs.overview"), shortLabel: "Home", icon: LayoutDashboard },
         { id: "new", label: t("app.tabs.new"), shortLabel: "New", icon: FilePlus2 },
         { id: "edit", label: t("app.tabs.edit"), shortLabel: "Edit", icon: ClipboardEdit },
-        { id: "dispense", label: t("app.tabs.dispense"), shortLabel: "Dispense", icon: Pill },
+        { id: "dispense", label: t("app.tabs.dispense"), shortLabel: "Disp", icon: Pill },
         { id: "inventory", label: t("app.tabs.inventory"), shortLabel: "Stock", icon: Package },
-        { id: "history", label: t("app.tabs.history"), shortLabel: "History", icon: History },
+        { id: "history", label: t("app.tabs.history"), shortLabel: "Logs", icon: History },
+        { id: "patients", label: "Patient List", shortLabel: "Patients", icon: Users },
         {
           id: "alerts",
           label: t("app.tabs.alerts"),

@@ -112,6 +112,24 @@ export const adminUpdateUserProfile = (userId, payload) =>
     body: JSON.stringify(payload),
   });
 
+export const adminToggleBlockUser = (userId, blocked) =>
+  request(`/admin/users/${encodeURIComponent(userId)}/block`, {
+    method: "PUT",
+    body: JSON.stringify({ blocked }),
+  });
+
+export const adminDeleteUser = (userId) =>
+  request(`/admin/users/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+  });
+
+export const listDispensedPatients = ({ search } = {}) => {
+  const q = new URLSearchParams();
+  if (search) q.set("search", search);
+  const qs = q.toString();
+  return request(`/admin/dispensed-patients${qs ? `?${qs}` : ""}`);
+};
+
 export const listPasswordResetRequests = () => request("/admin/reset-requests");
 
 export const dismissPasswordResetRequest = (id) =>

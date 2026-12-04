@@ -52,6 +52,12 @@ export function PrescriptionQueueCard({
               ) : null}
             </p>
             <p className="truncate text-xs text-muted-foreground">
+              {prescription.patientId ? (
+                <span className="font-mono">{prescription.patientId} · </span>
+              ) : null}
+              {prescription.patientPhone ? (
+                <span className="font-mono">{prescription.patientPhone} · </span>
+              ) : null}
               {prescription.doctorName}
               {prescription.prescribedAt
                 ? ` · ${formatShortDate(prescription.prescribedAt)}`

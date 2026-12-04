@@ -10,6 +10,8 @@ import {
   Alerts,
   Activities,
   Users,
+  PushSubscriptions,
+  Settings,
   ResetRequests,
 } from "./db.js";
 import {
@@ -23,6 +25,7 @@ import {
   attachAuth,
   createSession,
   createUserByAdmin,
+  deleteUserAccount,
   findUserByIdentifier,
   registerPatientAccount,
   requireAdmin,
@@ -30,6 +33,7 @@ import {
   revokeSession,
   sanitizeUser,
   seedUsers,
+  setUserBlocked,
   updateUserPassword,
   updateUserProfile,
   verifyPassword,
@@ -153,6 +157,13 @@ app.post("/api/auth/login", async (req, res) => {
   const user = await findUserByIdentifier(role, identifier);
   if (!user || !verifyPassword(password, user.passwordHash)) {
     return fail(res, 401, "Invalid credentials. Please check your ID and password.");
+  }
+  if (user.blocked) {
+    return fail(
+      res,
+      403,
+      "This account has been blocked by the Clinic Admin. Please contact the pharmacist.",
+    );
   }
 
   const session = await createSession(user);
@@ -541,6 +552,64 @@ app.put("/api/admin/users/:id/password", requireAdmin, async (req, res) => {
     success: true,
     message: `Password updated for ${result.user.name}.`,
     data: result.user,
+  });
+});
+
+app.put("/api/admin/users/:id/block", requireAdmin, async (req, res) => {
+  if (req.params.id === req.user._id) {
+    return fail(res, 422, "You cannot block your own active admin account.");
+  }
+  const blocked = Boolean(req.body?.blocked);
+  const result = await setUserBlocked(req.params.id, blocked);
+  if (result.notFound) return fail(res, 404, "User account not found.");
+
+  await logActivity({
+    type: "auth",
+    title: `${blocked ? "Blocked" : "Unblocked"} user ${result.user.name}`,
+    details: `${result.user.patientId || result.user.username} · by ${req.user.name}`,
+    status: blocked ? "warning" : "success",
+    refId: result.user._id,
+  });
+
+  res.json({
+    success: true,
+    message: `${result.user.name} has been ${blocked ? "blocked" : "unblocked"}.`,
+    data: result.user,
+  });
+});
+
+app.delete("/api/admin/users/:id", requireAdmin, async (req, res) => {
+  if (req.params.id === req.user._id) {
+    return fail(res, 422, "You cannot delete your own active admin account.");
+  }
+  const result = await deleteUserAccount(req.params.id);
+  if (result.notFound) return fail(res, 404, "User account not found.");
+
+  const [subs, reqs] = await Promise.all([
+    PushSubscriptions.all(),
+    ResetRequests.all(),
+  ]);
+  await Promise.all([
+    ...subs
+      .filter((s) => s.userId === result.deletedUser._id)
+      .map((s) => PushSubscriptions.remove(s._id)),
+    ...reqs
+      .filter((r) => r.userId === result.deletedUser._id)
+      .map((r) => ResetRequests.remove(r._id)),
+  ]);
+
+  await logActivity({
+    type: "auth",
+    title: `Admin deleted user ${result.deletedUser.name}`,
+    details: `${result.deletedUser.patientId || result.deletedUser.username} · deleted by ${req.user.name}`,
+    status: "warning",
+    refId: result.deletedUser._id,
+  });
+
+  res.json({
+    success: true,
+    message: `User ${result.deletedUser.name} deleted.`,
+    data: result.deletedUser,
   });
 });
 
@@ -959,30 +1028,78 @@ app.post("/api/alerts/push-summary", requireAdmin, async (req, res) => {
 
 // ---------- Prescriptions & Append & 3-Day Window ----------
 app.get("/api/prescriptions", requireAuth, async (req, res) => {
-  let list = await Prescriptions.all();
+  const [allRx, allUsers] = await Promise.all([
+    Prescriptions.all(),
+    Users.all(),
+  ]);
+  const phoneByPatientId = new Map();
+  allUsers.forEach((u) => {
+    if (u.patientId && u.phone) {
+      phoneByPatientId.set(norm(u.patientId), u.phone);
+    }
+  });
+
+  let list = allRx.map((p) => ({
+    ...p,
+    patientPhone: phoneByPatientId.get(norm(p.patientId)) || "",
+  }));
+
   if (req.user.role === "patient") {
     list = list.filter((p) => norm(p.patientId) === norm(req.user.patientId));
   }
   const status = norm(req.query.status);
   const search = norm(req.query.search);
+  const searchDigits = search.replace(/\D/g, "");
   if (status && status !== "all") {
     list = list.filter((p) => norm(p.status) === status);
   }
   if (search) {
-    list = list.filter(
-      (p) =>
+    list = list.filter((p) => {
+      const phone = norm(p.patientPhone);
+      const phoneDigits = phone.replace(/\D/g, "");
+      return (
         norm(p.prescriptionId).includes(search) ||
+        norm(p.patientId).includes(search) ||
         norm(p.patientName).includes(search) ||
+        phone.includes(search) ||
+        (searchDigits.length >= 3 && phoneDigits.includes(searchDigits)) ||
         norm(p.doctorName).includes(search) ||
-        norm(p.diagnosis).includes(search),
-    );
+        norm(p.diagnosis).includes(search)
+      );
+    });
   }
   list.sort((a, b) =>
     String(b.updatedAt || b.createdAt || "").localeCompare(
       String(a.updatedAt || a.createdAt || ""),
     ),
   );
-  res.json(paginate(list.map(decorateWindow), req.query));
+
+  let meta = null;
+  if (req.user.role === "admin" && search && list.length === 0) {
+    const matchedPatient = allUsers.find((u) => {
+      if (u.role !== "patient") return false;
+      const uPhone = norm(u.phone);
+      const uPhoneDigits = uPhone.replace(/\D/g, "");
+      return (
+        norm(u.patientId).includes(search) ||
+        norm(u.name).includes(search) ||
+        uPhone.includes(search) ||
+        (searchDigits.length >= 3 && uPhoneDigits.includes(searchDigits))
+      );
+    });
+    if (matchedPatient) {
+      meta = {
+        matchedPatient: sanitizeUser(matchedPatient),
+        hasNoPrescriptions: true,
+        emptyMessage: `No prescriptions have been issued to ${matchedPatient.name} (${matchedPatient.patientId}${matchedPatient.phone ? ` · ${matchedPatient.phone}` : ""}) yet.`,
+      };
+    }
+  }
+
+  res.json({
+    ...paginate(list.map(decorateWindow), req.query),
+    ...(meta ? { meta } : {}),
+  });
 });
 
 app.post("/api/prescriptions", requireAdmin, async (req, res) => {
@@ -1648,6 +1765,140 @@ app.get("/api/dispensing/logs", requireAdmin, async (req, res) => {
   }
 
   res.json(paginate(logs, req.query, 50));
+});
+
+app.get("/api/admin/dispensed-patients", requireAdmin, async (req, res) => {
+  const [records, prescriptions, users] = await Promise.all([
+    Records.all(),
+    Prescriptions.all(),
+    Users.all(),
+  ]);
+  const rxMap = new Map(prescriptions.map((p) => [p.prescriptionId, p]));
+  const userByPatientId = new Map();
+  users.forEach((u) => {
+    if (u.patientId) userByPatientId.set(norm(u.patientId), sanitizeUser(u));
+  });
+
+  const dispensedRecords = records
+    .filter((r) => Boolean(r.dispensedAt))
+    .sort((a, b) =>
+      String(b.dispensedAt).localeCompare(String(a.dispensedAt)),
+    );
+
+  const grouped = new Map();
+  let totalDispenses = 0;
+  let totalUnitsDispensed = 0;
+
+  for (const r of dispensedRecords) {
+    const rx = rxMap.get(r.prescriptionId) || {};
+    const decisions = r.itemDecisions || [];
+    const confirmedItems = (r.matchedItems || [])
+      .map((m, idx) => {
+        const dec = decisions[idx];
+        const decision = dec?.decision || "skipped";
+        return {
+          medicineName: m.prescriptionItem?.medicineName || "",
+          matchedMedicineName: m.matchedMedicineName || null,
+          dosage: m.prescriptionItem?.dosage ?? "",
+          dosageUnit: m.prescriptionItem?.dosageUnit || "",
+          quantity: m.prescriptionItem?.quantity ?? 0,
+          decision,
+        };
+      })
+      .filter((it) => it.decision === "confirmed");
+
+    const unitsInVisit = confirmedItems.reduce(
+      (acc, it) => acc + (Number(it.quantity) || 0),
+      0,
+    );
+    totalDispenses += 1;
+    totalUnitsDispensed += unitsInVisit;
+
+    const ptId = rx.patientId || "";
+    const ptName = rx.patientName || "Unknown Patient";
+    const linkedUser = ptId ? userByPatientId.get(norm(ptId)) : null;
+    const key = ptId ? norm(ptId) : `name:${norm(ptName)}`;
+
+    if (!grouped.has(key)) {
+      grouped.set(key, {
+        patientId: ptId || "—",
+        patientName: linkedUser?.name || ptName,
+        phone: linkedUser?.phone || "",
+        age: linkedUser?.age ?? rx.patientAge ?? null,
+        gender: linkedUser?.gender || "",
+        address: linkedUser?.address || "",
+        userId: linkedUser?._id || null,
+        dispenseCount: 0,
+        totalMedicinesGiven: 0,
+        totalUnitsGiven: 0,
+        latestDispensedAt: r.dispensedAt,
+        latestPrescriptionId: r.prescriptionId,
+        dispenses: [],
+      });
+    }
+
+    const bucket = grouped.get(key);
+    bucket.dispenseCount += 1;
+    bucket.totalMedicinesGiven += confirmedItems.length;
+    bucket.totalUnitsGiven += unitsInVisit;
+    if (String(r.dispensedAt) > String(bucket.latestDispensedAt)) {
+      bucket.latestDispensedAt = r.dispensedAt;
+      bucket.latestPrescriptionId = r.prescriptionId;
+    }
+
+    bucket.dispenses.push({
+      prescriptionId: r.prescriptionId,
+      dispensedAt: r.dispensedAt,
+      dispensedBy: r.dispensedBy || "—",
+      doctorName: rx.doctorName || "—",
+      diagnosis: rx.diagnosis || "",
+      fulfilmentLabel: r.fulfilment?.label || "Dispensed",
+      medicines: confirmedItems,
+      allDecisions: decisions,
+    });
+  }
+
+  let list = Array.from(grouped.values()).sort((a, b) =>
+    String(b.latestDispensedAt).localeCompare(String(a.latestDispensedAt)),
+  );
+
+  const search = norm(req.query.search);
+  const searchDigits = search.replace(/\D/g, "");
+  if (search) {
+    list = list.filter((pt) => {
+      const phoneDigits = norm(pt.phone).replace(/\D/g, "");
+      const rxMatch = pt.dispenses.some(
+        (d) =>
+          norm(d.prescriptionId).includes(search) ||
+          norm(d.doctorName).includes(search) ||
+          norm(d.diagnosis).includes(search) ||
+          d.medicines.some(
+            (m) =>
+              norm(m.medicineName).includes(search) ||
+              norm(m.matchedMedicineName).includes(search),
+          ),
+      );
+      return (
+        norm(pt.patientName).includes(search) ||
+        norm(pt.patientId).includes(search) ||
+        norm(pt.phone).includes(search) ||
+        (searchDigits.length >= 3 && phoneDigits.includes(searchDigits)) ||
+        norm(pt.address).includes(search) ||
+        rxMatch
+      );
+    });
+  }
+
+  res.json({
+    success: true,
+    total: list.length,
+    summary: {
+      totalPatientsServed: grouped.size,
+      totalDispenses,
+      totalUnitsDispensed,
+    },
+    data: list,
+  });
 });
 
 // ---------- Patient Portal (Dashboard & History) ----------

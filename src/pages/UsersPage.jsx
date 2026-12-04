@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  Ban,
   CheckCircle2,
   Eye,
   KeyRound,
@@ -8,13 +9,17 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Trash2,
+  Unlock,
   User,
   UserPlus,
   Users,
   X,
 } from "lucide-react";
 import {
+  adminDeleteUser,
   adminResetUserPassword,
+  adminToggleBlockUser,
   adminUpdateUserProfile,
   createAdminUser,
   dismissPasswordResetRequest,
@@ -95,6 +100,10 @@ export function UsersPage({ currentUser }) {
     address: "",
   });
   const [savingDetail, setSavingDetail] = useState(false);
+
+  const [blockingId, setBlockingId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deletingUser, setDeletingUser] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -234,6 +243,47 @@ export function UsersPage({ currentUser }) {
       setResetError(err.message || "Failed to update password.");
     } finally {
       setResetting(false);
+    }
+  };
+
+  const handleToggleBlock = async (targetUser) => {
+    setError(null);
+    setNotice(null);
+    setBlockingId(targetUser._id);
+    try {
+      const res = await adminToggleBlockUser(
+        targetUser._id,
+        !targetUser.blocked,
+      );
+      setNotice(res.message);
+      if (detailData?.user?._id === targetUser._id) {
+        setDetailData((prev) => (prev ? { ...prev, user: res.data } : prev));
+      }
+      await load();
+    } catch (err) {
+      setError(err.message || "Failed to update block status");
+    } finally {
+      setBlockingId(null);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setError(null);
+    setNotice(null);
+    setDeletingUser(true);
+    try {
+      const res = await adminDeleteUser(deleteTarget._id);
+      setNotice(res.message);
+      if (detailTarget?._id === deleteTarget._id) {
+        setDetailTarget(null);
+      }
+      setDeleteTarget(null);
+      await load();
+    } catch (err) {
+      setError(err.message || "Failed to delete user");
+    } finally {
+      setDeletingUser(false);
     }
   };
 
@@ -435,14 +485,19 @@ export function UsersPage({ currentUser }) {
                   return (
                     <TableRow key={u._id}>
                       <TableCell>
-                        <span className="font-medium text-foreground">
-                          {u.name}
-                        </span>
-                        {isSelf && (
-                          <span className="ml-2 text-xs text-muted-foreground">
-                            (You)
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-foreground">
+                            {u.name}
                           </span>
-                        )}
+                          {isSelf && (
+                            <span className="text-xs text-muted-foreground">
+                              (You)
+                            </span>
+                          )}
+                          {u.blocked && (
+                            <Badge variant="destructive">Blocked</Badge>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell>
                         <Badge
@@ -482,7 +537,7 @@ export function UsersPage({ currentUser }) {
                         )}
                       </TableCell>
                       <TableCell className="text-right">
-                        <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                           <Button
                             size="sm"
                             variant="outline"
@@ -499,6 +554,37 @@ export function UsersPage({ currentUser }) {
                             <KeyRound className="h-4 w-4" />
                             Reset Password
                           </Button>
+                          {!isSelf && (
+                            <>
+                              <Button
+                                size="sm"
+                                variant={u.blocked ? "secondary" : "outline"}
+                                disabled={blockingId === u._id}
+                                onClick={() => handleToggleBlock(u)}
+                              >
+                                {u.blocked ? (
+                                  <>
+                                    <Unlock className="h-4 w-4" />
+                                    Unblock
+                                  </>
+                                ) : (
+                                  <>
+                                    <Ban className="h-4 w-4" />
+                                    Block
+                                  </>
+                                )}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="text-destructive hover:bg-red-50 hover:text-destructive"
+                                onClick={() => setDeleteTarget(u)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                                Delete
+                              </Button>
+                            </>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -735,6 +821,38 @@ export function UsersPage({ currentUser }) {
         }
         footer={
           <>
+            {detailTarget && detailTarget._id !== currentUser?._id && (
+              <>
+                <Button
+                  type="button"
+                  variant={detailData?.user?.blocked ? "secondary" : "outline"}
+                  onClick={() =>
+                    handleToggleBlock(detailData?.user || detailTarget)
+                  }
+                  disabled={blockingId === detailTarget._id}
+                >
+                  {detailData?.user?.blocked ? (
+                    <>
+                      <Unlock className="h-4 w-4" />
+                      Unblock
+                    </>
+                  ) : (
+                    <>
+                      <Ban className="h-4 w-4" />
+                      Block User
+                    </>
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={() => setDeleteTarget(detailData?.user || detailTarget)}
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Delete User
+                </Button>
+              </>
+            )}
             {detailTarget && (
               <Button
                 type="button"
@@ -1008,6 +1126,44 @@ export function UsersPage({ currentUser }) {
             )}
           </div>
         )}
+      </Dialog>
+
+      {/* Delete User Confirmation Dialog */}
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="Delete User Account"
+        description={
+          deleteTarget
+            ? `Permanently delete ${deleteTarget.name} (${deleteTarget.patientId || deleteTarget.username})? Active sessions and pending reset requests will be removed.`
+            : ""
+        }
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDeleteTarget(null)}
+              disabled={deletingUser}
+            >
+              Cancel
+            </Button>
+            <Button
+              id="confirm-delete-user-btn"
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmDelete}
+              disabled={deletingUser}
+            >
+              <Trash2 className="h-4 w-4" />
+              {deletingUser ? "Deleting" : "Confirm Delete"}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-muted-foreground">
+          Existing dispensed audit records are preserved for clinic compliance, while login access for this user account is removed immediately.
+        </p>
       </Dialog>
     </div>
   );

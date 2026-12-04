@@ -252,6 +252,7 @@ ruralclinic-pharmacy/
         ├── OverviewPage.jsx
         ├── PatientDashboardPage.jsx
         ├── PatientHistoryPage.jsx
+        ├── PatientListPage.jsx
         └── UsersPage.jsx
 ```
 
@@ -275,6 +276,9 @@ All endpoints are served under `/api`. See [docs/DOCUMENTATION.md](docs/DOCUMENT
 | **Admin Users** | `GET /api/admin/users` | List all user accounts with role, search filters & prescription counts *(Admin)* |
 | | `GET /api/admin/users/:id/details` | View user profile, demographic info, prescription history & activities *(Admin)* |
 | | `PUT /api/admin/users/:id/profile` | Update any user's demographic/contact profile details *(Admin)* |
+| | `PUT /api/admin/users/:id/block` | Block or unblock a user account and revoke active sessions *(Admin)* |
+| | `DELETE /api/admin/users/:id` | Permanently delete a user account *(Admin)* |
+| | `GET /api/admin/dispensed-patients` | List patients who received dispensed medicines, grouped with medicines & Staff ID *(Admin)* |
 | | `POST /api/admin/users` | Create a new Patient or Admin / Pharmacist account *(Admin)* |
 | | `PUT /api/admin/users/:id/password` | Change/reset password for any user & resolve pending reset requests *(Admin)* |
 | | `GET /api/admin/reset-requests` | List Forgot Password recovery requests *(Admin)* |
