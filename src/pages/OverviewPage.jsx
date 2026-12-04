@@ -10,10 +10,12 @@ import {
   Package,
   PackagePlus,
   Pill,
+  Plus,
   RefreshCw,
 } from "lucide-react";
 import { getDashboardSummary } from "../lib/api.js";
 import { formatRelativeTime } from "../lib/utils.js";
+import { AppendPrescriptionDialog } from "../components/shared/AppendPrescriptionDialog.jsx";
 import { EmptyState } from "../components/shared/EmptyState.jsx";
 import { MetricStrip } from "../components/shared/MetricStrip.jsx";
 import { PageHeader } from "../components/shared/PageHeader.jsx";
@@ -37,6 +39,7 @@ export function OverviewPage({ onNavigate, onOpenPrescription, onSummaryLoad }) 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [restockTarget, setRestockTarget] = useState(null);
+  const [appendTarget, setAppendTarget] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -168,16 +171,26 @@ export function OverviewPage({ onNavigate, onOpenPrescription, onSummaryLoad }) 
                     actionLabel={t("overview.actions.dispense_now")}
                     onAction={(id) => onOpenPrescription("dispense", id)}
                     secondaryAction={
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          onOpenPrescription("edit", rx.prescriptionId)
-                        }
-                      >
-                        <ClipboardEdit className="h-3.5 w-3.5" />
-                        {t("overview.actions.edit_rx")}
-                      </Button>
+                      <>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setAppendTarget(rx)}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Append
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            onOpenPrescription("edit", rx.prescriptionId)
+                          }
+                        >
+                          <ClipboardEdit className="h-3.5 w-3.5" />
+                          {t("overview.actions.edit_rx")}
+                        </Button>
+                      </>
                     }
                   />
                 ))
@@ -350,6 +363,12 @@ export function OverviewPage({ onNavigate, onOpenPrescription, onSummaryLoad }) 
       <RestockDialog
         item={restockTarget}
         onClose={() => setRestockTarget(null)}
+        onSuccess={load}
+      />
+
+      <AppendPrescriptionDialog
+        prescription={appendTarget}
+        onClose={() => setAppendTarget(null)}
         onSuccess={load}
       />
     </div>

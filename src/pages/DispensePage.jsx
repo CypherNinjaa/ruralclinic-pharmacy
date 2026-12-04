@@ -6,7 +6,9 @@ import {
   Check,
   CheckCircle2,
   Flag,
+  Plus,
   Printer,
+  RefreshCw,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -18,11 +20,14 @@ import {
   getPrescription,
   listPrescriptions,
   matchPrescription,
+  reopenPrescriptionWindow,
 } from "../lib/api.js";
+import { AppendPrescriptionDialog } from "../components/shared/AppendPrescriptionDialog.jsx";
 import { PageHeader } from "../components/shared/PageHeader.jsx";
 import { PrescriptionQueueCard } from "../components/shared/PrescriptionQueueCard.jsx";
 import { StatusBadge } from "../components/shared/StatusBadge.jsx";
 import { StepProgress } from "../components/shared/StepProgress.jsx";
+import { WindowStatusBadge } from "../components/shared/WindowStatusBadge.jsx";
 import { Alert } from "../components/ui/alert.jsx";
 import { Badge } from "../components/ui/badge.jsx";
 import { Button } from "../components/ui/button.jsx";
@@ -54,6 +59,10 @@ export function DispensePage({ initialPrescriptionId }) {
   const [staffId, setStaffId] = useState("");
   const [resultRecord, setResultRecord] = useState(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [loadedRx, setLoadedRx] = useState(null);
+  const [expiredErrorId, setExpiredErrorId] = useState(null);
+  const [reopening, setReopening] = useState(false);
+  const [appendTarget, setAppendTarget] = useState(null);
 
   const fetchQueue = useCallback(async () => {
     try {
@@ -78,10 +87,12 @@ export function DispensePage({ initialPrescriptionId }) {
     setRxId(cleanId);
     setBusy(true);
     setError(null);
+    setExpiredErrorId(null);
     setPhase("idle");
 
     try {
       const rx = (await getPrescription(cleanId)).data;
+      setLoadedRx(rx);
       let rec = null;
 
       if (rx?.status === "pending") {
@@ -120,11 +131,29 @@ export function DispensePage({ initialPrescriptionId }) {
       setStep(2);
     } catch (err) {
       setError(err.message || "Failed to load dispensing record.");
+      if (err?.status === 422 || /3-day window|expired/i.test(err?.message || "")) {
+        setExpiredErrorId(cleanId);
+      }
       setPhase("idle");
     } finally {
       setBusy(false);
     }
   }, []);
+
+  const handleReopenAndRetry = async () => {
+    if (!expiredErrorId) return;
+    setReopening(true);
+    setError(null);
+    try {
+      await reopenPrescriptionWindow(expiredErrorId);
+      await fetchQueue();
+      await loadAndMatch(expiredErrorId);
+    } catch (err) {
+      setError(err.message || "Failed to reopen 3-day window.");
+    } finally {
+      setReopening(false);
+    }
+  };
 
   useEffect(() => {
     if (initialPrescriptionId) {
@@ -208,6 +237,25 @@ export function DispensePage({ initialPrescriptionId }) {
         <Alert variant="destructive" title={t("common.error")} message={error} />
       )}
 
+      {expiredErrorId && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <span>
+            The 3-day dispensing window for{" "}
+            <strong className="font-mono">{expiredErrorId}</strong> has expired.
+            Admin can reopen it for another 72 hours.
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleReopenAndRetry}
+            disabled={reopening}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            {reopening ? "Reopening..." : "Reopen 3-Day Window & Retry"}
+          </Button>
+        </div>
+      )}
+
       {step === 1 && (
         <div className="space-y-6">
           <Card>
@@ -268,6 +316,16 @@ export function DispensePage({ initialPrescriptionId }) {
                     prescription={rx}
                     actionLabel={t("dispense.step1.btn_load")}
                     onAction={loadAndMatch}
+                    secondaryAction={
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setAppendTarget(rx)}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Append
+                      </Button>
+                    }
                   />
                 ))}
               </CardContent>
@@ -279,16 +337,39 @@ export function DispensePage({ initialPrescriptionId }) {
       {step === 2 && activeItem && (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs font-semibold text-primary">
                 {record.prescriptionId}
               </span>
+              {loadedRx?.windowStatus && (
+                <WindowStatusBadge
+                  windowStatus={loadedRx.windowStatus}
+                  windowRemainingMs={loadedRx.windowRemainingMs}
+                  windowExpiresAt={loadedRx.windowExpiresAt}
+                />
+              )}
               <span className="text-sm font-medium text-foreground">
                 {t("dispense.step2.medicine_progress", {
                   current: currentIdx + 1,
                   total: matchedItems.length,
                 })}
               </span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  setAppendTarget(
+                    loadedRx || {
+                      prescriptionId: record.prescriptionId,
+                      patientName: record.patientName || "",
+                      itemsCount: matchedItems.length,
+                    },
+                  )
+                }
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Append Medicine
+              </Button>
             </div>
             <div className="h-2 w-48 overflow-hidden rounded-full bg-muted">
               <div
@@ -793,6 +874,17 @@ export function DispensePage({ initialPrescriptionId }) {
           </div>
         )}
       </Dialog>
+
+      <AppendPrescriptionDialog
+        prescription={appendTarget}
+        onClose={() => setAppendTarget(null)}
+        onSuccess={async (updated) => {
+          await fetchQueue();
+          if (step >= 2 && updated?.prescriptionId) {
+            await loadAndMatch(updated.prescriptionId);
+          }
+        }}
+      />
     </div>
   );
 }

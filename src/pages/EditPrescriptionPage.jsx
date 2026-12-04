@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   ArrowRight,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Search,
@@ -13,15 +14,18 @@ import {
   listInventory,
   listPrescriptions,
   matchPrescription,
+  reopenPrescriptionWindow,
   updatePrescription,
 } from "../lib/api.js";
 import { validateHeader, validateItems } from "../lib/validation.js";
+import { AppendPrescriptionDialog } from "../components/shared/AppendPrescriptionDialog.jsx";
 import { LoadingSkeleton } from "../components/shared/LoadingSkeleton.jsx";
 import { PageHeader } from "../components/shared/PageHeader.jsx";
 import { PrescriptionItemCard } from "../components/shared/PrescriptionItemCard.jsx";
 import { PrescriptionQueueCard } from "../components/shared/PrescriptionQueueCard.jsx";
 import { StatusBadge } from "../components/shared/StatusBadge.jsx";
 import { ValidationSummary } from "../components/shared/ValidationSummary.jsx";
+import { WindowStatusBadge } from "../components/shared/WindowStatusBadge.jsx";
 import { Alert } from "../components/ui/alert.jsx";
 import { Badge } from "../components/ui/badge.jsx";
 import { Button } from "../components/ui/button.jsx";
@@ -61,11 +65,14 @@ export function EditPrescriptionPage({
   const [original, setOriginal] = useState(null);
   const [header, setHeader] = useState(null);
   const [items, setItems] = useState([]);
+  const [windowMeta, setWindowMeta] = useState(null);
   const [errors, setErrors] = useState({});
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [matching, setMatching] = useState(false);
+  const [reopening, setReopening] = useState(false);
+  const [appendOpen, setAppendOpen] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [saveSuccess, setSaveSuccess] = useState(null);
   const [matchResult, setMatchResult] = useState(null);
@@ -127,11 +134,17 @@ export function EditPrescriptionPage({
       setOriginal({ header: clone(hdr), items: clone(itms) });
       setHeader(hdr);
       setItems(itms);
+      setWindowMeta({
+        windowStatus: rx.windowStatus,
+        windowRemainingMs: rx.windowRemainingMs,
+        windowExpiresAt: rx.windowExpiresAt,
+      });
     } catch (err) {
       setLoadError(err.message || `No prescription found for "${cleanId}".`);
       setOriginal(null);
       setHeader(null);
       setItems([]);
+      setWindowMeta(null);
     } finally {
       setLoading(false);
     }
@@ -270,6 +283,25 @@ export function EditPrescriptionPage({
     }
   };
 
+  const handleReopenWindow = async () => {
+    if (!header?.prescriptionId) return;
+    setReopening(true);
+    setLoadError(null);
+    setSaveSuccess(null);
+    try {
+      await reopenPrescriptionWindow(header.prescriptionId);
+      await loadPrescription(header.prescriptionId);
+      await loadEditableList();
+      setSaveSuccess(
+        `3-day dispensing window reopened for ${header.prescriptionId}.`,
+      );
+    } catch (err) {
+      setLoadError(err.message || "Failed to reopen 3-day window.");
+    } finally {
+      setReopening(false);
+    }
+  };
+
   const isDispensed = header?.status === "dispensed";
 
   return (
@@ -351,6 +383,14 @@ export function EditPrescriptionPage({
             />
           )}
 
+          {!isDispensed && windowMeta?.windowStatus === "expired" && (
+            <Alert
+              variant="warning"
+              title="3-day open window expired"
+              message="This prescription is older than 72 hours. Reopen the 3-day window below before matching or dispensing."
+            />
+          )}
+
           {changedCount > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-950">
               <span>
@@ -369,9 +409,18 @@ export function EditPrescriptionPage({
           )}
 
           <Card>
-            <CardHeader className="border-b border-border flex flex-row items-center justify-between">
+            <CardHeader className="border-b border-border flex flex-row flex-wrap items-center justify-between gap-2">
               <CardTitle>{t("prescription.form.patient_details")}</CardTitle>
-              <StatusBadge status={header.status} />
+              <div className="flex flex-wrap items-center gap-2">
+                {windowMeta && (
+                  <WindowStatusBadge
+                    windowStatus={windowMeta.windowStatus}
+                    windowRemainingMs={windowMeta.windowRemainingMs}
+                    windowExpiresAt={windowMeta.windowExpiresAt}
+                  />
+                )}
+                <StatusBadge status={header.status} />
+              </div>
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-4 pt-5 sm:grid-cols-2">
               <div className="space-y-1.5">
@@ -595,6 +644,28 @@ export function EditPrescriptionPage({
                   ? t("dispense.step1.matching_banner")
                   : t("prescription.form.auto_match_btn")}
               </Button>
+              {!isDispensed && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setAppendOpen(true)}
+                  disabled={saving}
+                >
+                  <Plus className="h-4 w-4" />
+                  Append Medicines
+                </Button>
+              )}
+              {!isDispensed && windowMeta?.windowStatus === "expired" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleReopenWindow}
+                  disabled={reopening || saving}
+                >
+                  <RefreshCw className="h-4 w-4" />
+                  {reopening ? "Reopening..." : "Reopen 3-Day Window"}
+                </Button>
+              )}
               {onOpenDispense && !isDispensed && (
                 <Button
                   type="button"
@@ -631,6 +702,28 @@ export function EditPrescriptionPage({
           </div>
         </form>
       )}
+
+      <AppendPrescriptionDialog
+        prescription={
+          appendOpen && header
+            ? {
+                prescriptionId: header.prescriptionId,
+                patientName: header.patientName,
+                itemsCount: items.length,
+              }
+            : null
+        }
+        onClose={() => setAppendOpen(false)}
+        onSuccess={async () => {
+          if (header?.prescriptionId) {
+            await loadPrescription(header.prescriptionId);
+            await loadEditableList();
+            setSaveSuccess(
+              `Appended additional medicine(s) to ${header.prescriptionId}.`,
+            );
+          }
+        }}
+      />
     </div>
   );
 }

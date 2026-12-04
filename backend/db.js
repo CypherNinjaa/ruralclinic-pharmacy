@@ -5,7 +5,17 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MongoClient } from "mongodb";
 
-const COLLECTIONS = ["prescriptions", "records", "inventory", "alerts", "activities"];
+const COLLECTIONS = [
+  "prescriptions",
+  "records",
+  "inventory",
+  "alerts",
+  "activities",
+  "users",
+  "sessions",
+  "push_subscriptions",
+  "settings",
+];
 
 const DEFAULT_DB_FILE =
   process.env.DB_FILE ||
@@ -59,6 +69,10 @@ export async function initDb() {
           db.collection("alerts").createIndex({ resolved: 1, createdAt: -1 }),
           db.collection("activities").createIndex({ createdAt: -1 }),
           db.collection("prescriptions").createIndex({ status: 1, createdAt: -1 }),
+          db.collection("users").createIndex({ username: 1 }),
+          db.collection("users").createIndex({ patientId: 1 }),
+          db.collection("sessions").createIndex({ expiresAt: 1 }),
+          db.collection("push_subscriptions").createIndex({ role: 1 }),
         ]);
 
         console.log(`Connected to MongoDB: ${dbTarget}`);
@@ -197,4 +211,8 @@ export const Records = collection("records");
 export const Inventory = collection("inventory");
 export const Alerts = collection("alerts");
 export const Activities = collection("activities");
+export const Users = collection("users");
+export const Sessions = collection("sessions");
+export const PushSubscriptions = collection("push_subscriptions");
+export const Settings = collection("settings");
 export const newId = () => randomUUID().replace(/-/g, "").slice(0, 24);

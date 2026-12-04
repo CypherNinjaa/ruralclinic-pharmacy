@@ -1,12 +1,46 @@
 const BASE_URL = import.meta.env.VITE_API_URL || "/api";
+const TOKEN_KEY = "clinic_auth_token";
+const USER_KEY = "clinic_auth_user";
+
+export function getAuthToken() {
+  return localStorage.getItem(TOKEN_KEY) || "";
+}
+
+export function getStoredUser() {
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthSession(token, user) {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
+}
+
+export function clearAuthSession() {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+}
 
 async function request(path, options = {}) {
+  const token = getAuthToken();
   const res = await fetch(`${BASE_URL}${path}`, {
-    headers: { "Content-Type": "application/json", ...options.headers },
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
     ...options,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 401 && !path.startsWith("/auth/")) {
+      clearAuthSession();
+      window.dispatchEvent(new Event("clinic-auth-expired"));
+    }
     const err = new Error(data.message || `Request failed (${res.status})`);
     err.status = res.status;
     err.errors = data.errors || [];
@@ -17,6 +51,52 @@ async function request(path, options = {}) {
 
 export const getHealth = () => request("/health");
 export const getDashboardSummary = () => request("/dashboard/summary");
+
+// Auth
+export const loginUser = (payload) =>
+  request("/auth/login", { method: "POST", body: JSON.stringify(payload) });
+
+export const registerPatient = (payload) =>
+  request("/auth/register", { method: "POST", body: JSON.stringify(payload) });
+
+export const getCurrentUser = () => request("/auth/me");
+
+export const logoutUser = () =>
+  request("/auth/logout", { method: "POST" }).catch(() => {});
+
+// Patient Portal
+export const getPatientDashboard = (patientId) =>
+  request(
+    `/patient/dashboard${patientId ? `?patientId=${encodeURIComponent(patientId)}` : ""}`,
+  );
+
+export const getPatientHistory = ({ status, search, page = 1, limit = 50 } = {}) => {
+  const q = new URLSearchParams({ page, limit });
+  if (status && status !== "all") q.set("status", status);
+  if (search) q.set("search", search);
+  return request(`/patient/history?${q}`);
+};
+
+// Web Push Notifications
+export const getVapidPublicKey = () => request("/push/vapid-public-key");
+
+export const subscribePush = (subscription, deviceLabel = "") =>
+  request("/push/subscribe", {
+    method: "POST",
+    body: JSON.stringify({ subscription, deviceLabel }),
+  });
+
+export const unsubscribePush = (endpoint) =>
+  request("/push/unsubscribe", {
+    method: "POST",
+    body: JSON.stringify({ endpoint }),
+  });
+
+export const sendTestPush = () =>
+  request("/push/test", { method: "POST" });
+
+export const sendStockSummaryPush = () =>
+  request("/alerts/push-summary", { method: "POST" });
 
 // Prescriptions
 export const listPrescriptions = ({
@@ -46,11 +126,25 @@ export const updatePrescription = (id, payload) =>
     body: JSON.stringify(payload),
   });
 
+export const appendPrescriptionItems = (id, payload) =>
+  request(`/prescriptions/${encodeURIComponent(id)}/append`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export const reopenPrescriptionWindow = (id) =>
+  request(`/prescriptions/${encodeURIComponent(id)}/reopen-window`, {
+    method: "POST",
+  });
+
 export const deletePrescription = (id) =>
   request(`/prescriptions/${encodeURIComponent(id)}`, { method: "DELETE" });
 
-export const matchPrescription = (id) =>
-  request(`/prescriptions/${encodeURIComponent(id)}/match`, { method: "POST" });
+export const matchPrescription = (id, options = {}) =>
+  request(`/prescriptions/${encodeURIComponent(id)}/match`, {
+    method: "POST",
+    body: JSON.stringify(options),
+  });
 
 export const getDispensingRecord = (id) =>
   request(`/prescriptions/${encodeURIComponent(id)}/record`);

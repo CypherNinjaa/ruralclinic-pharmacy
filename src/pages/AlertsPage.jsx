@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   PackagePlus,
   RefreshCw,
+  Send,
   ShieldAlert,
   X,
 } from "lucide-react";
@@ -15,6 +16,7 @@ import {
   getAlertLogs,
   listInventory,
   resolveAlert,
+  sendStockSummaryPush,
   updateAlertChannel,
 } from "../lib/api.js";
 import { formatDateTime, formatMonthYear } from "../lib/utils.js";
@@ -22,6 +24,7 @@ import { EmptyState } from "../components/shared/EmptyState.jsx";
 import { LoadingSkeleton } from "../components/shared/LoadingSkeleton.jsx";
 import { MetricStrip } from "../components/shared/MetricStrip.jsx";
 import { PageHeader } from "../components/shared/PageHeader.jsx";
+import { PushNotificationCard } from "../components/shared/PushNotificationCard.jsx";
 import { RestockDialog } from "../components/shared/RestockDialog.jsx";
 import { StatusBadge } from "../components/shared/StatusBadge.jsx";
 import { StockLevelBar } from "../components/shared/StockLevelBar.jsx";
@@ -60,6 +63,8 @@ export function AlertsPage({ onAlertsChanged }) {
   const [resolvingId, setResolvingId] = useState(null);
   const [error, setError] = useState(null);
   const [restockTarget, setRestockTarget] = useState(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushNotice, setPushNotice] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -125,6 +130,31 @@ export function AlertsPage({ onAlertsChanged }) {
     }
   };
 
+  const handleSendSummaryPush = async () => {
+    setPushBusy(true);
+    setPushNotice(null);
+    try {
+      const res = await sendStockSummaryPush();
+      const data = res.data || {};
+      setPushNotice({
+        variant: data.sent > 0 ? "success" : "info",
+        message: `Stock summary broadcasted (${data.outCount ?? 0} Out of Stock, ${data.lowCount ?? 0} Low Stock) · Delivered to ${data.sent ?? 0} device(s).`,
+      });
+    } catch (err) {
+      setPushNotice({
+        variant: "destructive",
+        message: err.message || "Failed to send stock summary push.",
+      });
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const outOfStockCount = lowItems.filter((i) => i.stockQuantity <= 0).length;
+  const lowStockCount = lowItems.filter(
+    (i) => i.stockQuantity > 0 && i.stockQuantity <= (i.reorderThreshold ?? 10),
+  ).length;
+
   const summaryItems = [
     {
       key: "total",
@@ -135,16 +165,16 @@ export function AlertsPage({ onAlertsChanged }) {
     },
     {
       key: "critical",
-      label: t("alerts.badge.critical"),
-      value: stats.critical,
-      tone: stats.critical > 0 ? "destructive" : "success",
+      label: "Out of Stock",
+      value: outOfStockCount || stats.critical,
+      tone: outOfStockCount > 0 || stats.critical > 0 ? "destructive" : "success",
       icon: ShieldAlert,
     },
     {
       key: "warning",
-      label: t("alerts.badge.warning"),
-      value: stats.warning,
-      tone: stats.warning > 0 ? "warning" : "neutral",
+      label: "Low Stock",
+      value: lowStockCount || stats.warning,
+      tone: lowStockCount > 0 || stats.warning > 0 ? "warning" : "neutral",
       icon: AlertTriangle,
     },
     {
@@ -194,6 +224,30 @@ export function AlertsPage({ onAlertsChanged }) {
       )}
 
       <MetricStrip items={summaryItems} loading={loading && stats.total === 0} />
+
+      <PushNotificationCard
+        title="Mobile Web-Push Stock & Clinic Alerts"
+        description="Subscribe this device to receive instant Web Push alerts whenever a medicine drops to Low Stock or Out of Stock."
+        extraAction={
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={handleSendSummaryPush}
+            disabled={pushBusy}
+          >
+            <Send className="h-3.5 w-3.5" />
+            {pushBusy ? "Sending..." : "Push Stock Summary"}
+          </Button>
+        }
+      />
+
+      {pushNotice && (
+        <Alert
+          variant={pushNotice.variant}
+          title="Web Push Dispatch"
+          message={pushNotice.message}
+        />
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <TabsList>
@@ -455,7 +509,18 @@ export function AlertsPage({ onAlertsChanged }) {
                       </p>
                     </TableCell>
                     <TableCell className="font-mono font-bold tabular-nums">
-                      {item.stockQuantity} {item.unit || "units"}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span>
+                          {item.stockQuantity} {item.unit || "units"}
+                        </span>
+                        <Badge
+                          variant={
+                            item.stockQuantity <= 0 ? "destructive" : "warning"
+                          }
+                        >
+                          {item.stockQuantity <= 0 ? "Out of Stock" : "Low Stock"}
+                        </Badge>
+                      </div>
                     </TableCell>
                     <TableCell className="font-mono tabular-nums">
                       {item.reorderThreshold ?? 10}

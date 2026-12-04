@@ -13,6 +13,47 @@ export const VALID_RX_STATUSES = [
   "cancelled",
 ];
 
+export function cleanPrescriptionItems(rawItems, errors, startIndex = 0) {
+  const items = Array.isArray(rawItems) ? rawItems.slice(0, 50) : [];
+  if (!items.length) {
+    errors.push({ field: "items", message: "Add at least one medicine." });
+    return [];
+  }
+
+  return items.map((it = {}, idx) => {
+    const i = startIndex + idx;
+    const item = {
+      medicineName: str(it.medicineName, 200),
+      genericName: str(it.genericName, 200),
+      dosage: Number(it.dosage),
+      dosageUnit: str(it.dosageUnit, 20) || "mg",
+      quantity: Number(it.quantity),
+      frequency: str(it.frequency, 100),
+      duration: str(it.duration, 100),
+      instructions: str(it.instructions, 500),
+    };
+    if (!item.medicineName) {
+      errors.push({
+        field: `items[${i}].medicineName`,
+        message: "Medicine name is required.",
+      });
+    }
+    if (!(item.dosage > 0)) {
+      errors.push({
+        field: `items[${i}].dosage`,
+        message: "Dosage must be a positive number.",
+      });
+    }
+    if (!(Number.isInteger(item.quantity) && item.quantity > 0)) {
+      errors.push({
+        field: `items[${i}].quantity`,
+        message: "Quantity must be a positive whole number.",
+      });
+    }
+    return item;
+  });
+}
+
 export function cleanPrescription(body = {}) {
   const errors = [];
   const add = (field, message) =>
@@ -63,42 +104,7 @@ export function cleanPrescription(body = {}) {
     add("prescribedAt", "Invalid date.");
   }
 
-  const items = Array.isArray(body.items) ? body.items.slice(0, 50) : [];
-  if (!items.length) {
-    errors.push({ field: "items", message: "Add at least one medicine." });
-  }
-
-  p.items = items.map((it = {}, i) => {
-    const item = {
-      medicineName: str(it.medicineName, 200),
-      genericName: str(it.genericName, 200),
-      dosage: Number(it.dosage),
-      dosageUnit: str(it.dosageUnit, 20) || "mg",
-      quantity: Number(it.quantity),
-      frequency: str(it.frequency, 100),
-      duration: str(it.duration, 100),
-      instructions: str(it.instructions, 500),
-    };
-    if (!item.medicineName) {
-      errors.push({
-        field: `items[${i}].medicineName`,
-        message: "Medicine name is required.",
-      });
-    }
-    if (!(item.dosage > 0)) {
-      errors.push({
-        field: `items[${i}].dosage`,
-        message: "Dosage must be a positive number.",
-      });
-    }
-    if (!(Number.isInteger(item.quantity) && item.quantity > 0)) {
-      errors.push({
-        field: `items[${i}].quantity`,
-        message: "Quantity must be a positive whole number.",
-      });
-    }
-    return item;
-  });
+  p.items = cleanPrescriptionItems(body.items, errors, 0);
 
   return { p, errors };
 }

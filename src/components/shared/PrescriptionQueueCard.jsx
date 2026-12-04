@@ -2,6 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { cn, formatShortDate } from "../../lib/utils.js";
 import { Button } from "../ui/button.jsx";
 import { StatusBadge } from "./StatusBadge.jsx";
+import { WindowStatusBadge } from "./WindowStatusBadge.jsx";
 
 export function PrescriptionQueueCard({
   prescription,
@@ -23,6 +24,11 @@ export function PrescriptionQueueCard({
             {prescription.prescriptionId}
           </span>
           <StatusBadge status={prescription.status} />
+          <WindowStatusBadge
+            windowStatus={prescription.windowStatus}
+            windowRemainingMs={prescription.windowRemainingMs}
+            windowExpiresAt={prescription.windowExpiresAt}
+          />
           <span className="text-xs text-muted-foreground">
             {prescription.itemsCount ??
               prescription.itemCount ??
@@ -49,7 +55,7 @@ export function PrescriptionQueueCard({
         </p>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
         {secondaryAction}
         {onAction && (
           <Button

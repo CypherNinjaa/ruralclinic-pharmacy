@@ -9,18 +9,41 @@ import {
   Inventory,
   Alerts,
   Activities,
+  Users,
 } from "./db.js";
 import {
   norm,
   str,
   cleanPrescription,
+  cleanPrescriptionItems,
   cleanInventory,
 } from "./validators.js";
+import {
+  attachAuth,
+  createSession,
+  findUserByIdentifier,
+  registerPatientAccount,
+  requireAdmin,
+  requireAuth,
+  revokeSession,
+  sanitizeUser,
+  seedUsers,
+  verifyPassword,
+} from "./auth.js";
+import {
+  getVapidPublicKey,
+  initPush,
+  removeSubscription,
+  saveSubscription,
+  sendPushNotification,
+} from "./push.js";
 import { seedInventory } from "./seed.js";
 import { seedDemo } from "./demo.js";
 
 const PORT = Number(process.env.PORT) || 5000;
 const HOST = process.env.HOST || "127.0.0.1";
+const WINDOW_DAYS = 3;
+const WINDOW_MS = WINDOW_DAYS * 24 * 60 * 60 * 1000;
 
 const app = express();
 app.disable("x-powered-by");
@@ -29,11 +52,13 @@ app.use(express.json({ limit: "200kb" }));
 if (process.env.CORS_ORIGIN) {
   app.use((req, res, next) => {
     res.set("Access-Control-Allow-Origin", process.env.CORS_ORIGIN);
-    res.set("Access-Control-Allow-Headers", "Content-Type");
+    res.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
     res.set("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
     req.method === "OPTIONS" ? res.sendStatus(204) : next();
   });
 }
+
+app.use(attachAuth);
 
 const now = () => new Date().toISOString();
 const fail = (res, status, message, errors) =>
@@ -75,6 +100,151 @@ async function logActivity({
   });
 }
 
+// ---------- 3-Day Window Helper ----------
+function decorateWindow(rx) {
+  if (!rx) return rx;
+  const openRaw =
+    rx.windowOpenedAt ||
+    rx.createdAt ||
+    (rx.prescribedAt ? `${rx.prescribedAt}T00:00:00.000Z` : now());
+  const openMs = Date.parse(openRaw);
+  const safeOpenMs = Number.isNaN(openMs) ? Date.now() : openMs;
+  const expiresMs = safeOpenMs + WINDOW_MS;
+  const remainingMs = Math.max(0, expiresMs - Date.now());
+
+  let windowStatus = "open";
+  if (rx.status === "dispensed") {
+    windowStatus = "dispensed";
+  } else if (rx.status === "cancelled") {
+    windowStatus = "cancelled";
+  } else if (expiresMs <= Date.now()) {
+    windowStatus = "expired";
+  } else if (remainingMs <= 24 * 60 * 60 * 1000) {
+    windowStatus = "expiring_soon";
+  }
+
+  return {
+    ...rx,
+    windowDays: WINDOW_DAYS,
+    windowOpensAt: new Date(safeOpenMs).toISOString(),
+    windowExpiresAt: new Date(expiresMs).toISOString(),
+    windowRemainingMs: remainingMs,
+    windowStatus,
+  };
+}
+
+// ---------- Auth Routes ----------
+app.post("/api/auth/login", async (req, res) => {
+  const role = norm(req.body?.role);
+  const identifier = str(req.body?.identifier || req.body?.username, 100);
+  const password = String(req.body?.password ?? "");
+
+  if (!["admin", "patient"].includes(role)) {
+    return fail(res, 422, "Select a valid role (patient or admin).");
+  }
+  if (!identifier || !password) {
+    return fail(res, 422, "ID / username and password are required.");
+  }
+
+  const user = await findUserByIdentifier(role, identifier);
+  if (!user || !verifyPassword(password, user.passwordHash)) {
+    return fail(res, 401, "Invalid credentials. Please check your ID and password.");
+  }
+
+  const session = await createSession(user);
+  res.json({
+    success: true,
+    data: {
+      token: session.token,
+      expiresAt: session.expiresAt,
+      user: sanitizeUser(user),
+    },
+  });
+});
+
+app.post("/api/auth/register", async (req, res) => {
+  const { errors, conflict, user } = await registerPatientAccount(req.body || {});
+  if (conflict) {
+    return fail(res, 409, conflict);
+  }
+  if (errors?.length) {
+    return fail(res, 422, "Validation failed.", errors);
+  }
+
+  const session = await createSession(user);
+  await logActivity({
+    type: "auth",
+    title: `Registered patient portal account ${user.patientId}`,
+    details: user.name,
+    status: "info",
+    refId: user.patientId,
+  });
+
+  res.status(201).json({
+    success: true,
+    data: {
+      token: session.token,
+      expiresAt: session.expiresAt,
+      user,
+    },
+  });
+});
+
+app.get("/api/auth/me", requireAuth, (req, res) => {
+  res.json({ success: true, data: req.user });
+});
+
+app.post("/api/auth/logout", requireAuth, async (req, res) => {
+  await revokeSession(req.authToken);
+  res.json({ success: true, message: "Logged out." });
+});
+
+// ---------- Web Push Notification Routes ----------
+app.get("/api/push/vapid-public-key", async (req, res) => {
+  const publicKey = await getVapidPublicKey();
+  res.json({ success: true, data: { publicKey } });
+});
+
+app.post("/api/push/subscribe", requireAuth, async (req, res) => {
+  try {
+    const saved = await saveSubscription({
+      subscription: req.body?.subscription,
+      user: req.user,
+      deviceLabel: req.body?.deviceLabel || req.get("user-agent") || "",
+    });
+    res.status(201).json({
+      success: true,
+      message: "Push notifications enabled for this device.",
+      data: { id: saved._id, role: saved.role },
+    });
+  } catch (err) {
+    fail(res, 422, err.message);
+  }
+});
+
+app.post("/api/push/unsubscribe", requireAuth, async (req, res) => {
+  const endpoint = req.body?.endpoint;
+  if (!endpoint) return fail(res, 422, "Subscription endpoint is required.");
+  await removeSubscription(endpoint);
+  res.json({ success: true, message: "Push notifications disabled for this device." });
+});
+
+app.post("/api/push/test", requireAuth, async (req, res) => {
+  const isAdmin = req.user.role === "admin";
+  const result = await sendPushNotification({
+    userId: req.user._id,
+    title: isAdmin
+      ? "RuralClinic Pharmacy — Staff Alert Test"
+      : "RuralClinic Pharmacy — Patient Reminder Test",
+    body: isAdmin
+      ? "Mobile push notifications are active for low stock and out-of-stock alerts."
+      : "Mobile push notifications are active for your 3-day prescription window and refills.",
+    tag: "ruralclinic-test",
+    url: "/",
+  });
+  res.json({ success: true, data: result });
+});
+
 // ---------- Inventory & Alert Sync ----------
 const isLow = (item) => item.stockQuantity <= (item.reorderThreshold ?? 10);
 
@@ -104,7 +274,7 @@ const stockAlert = (i) => ({
 
 const DEFAULT_CHANNELS = ["sms", "email", "slack"];
 
-async function syncStockAlert(item) {
+async function syncStockAlert(item, { notifyPush = true } = {}) {
   const allAlerts = await Alerts.all();
   const open = allAlerts.find(
     (a) => !a.resolved && a.inventoryId === item._id,
@@ -112,6 +282,11 @@ async function syncStockAlert(item) {
 
   if (isLow(item)) {
     const ts = now();
+    const nextAlert = stockAlert(item);
+    const shouldPush =
+      notifyPush &&
+      (!open || (open.severity !== "critical" && nextAlert.severity === "critical"));
+
     const alert = {
       ...(open || {
         _id: newId(),
@@ -124,11 +299,26 @@ async function syncStockAlert(item) {
           updatedAt: ts,
         })),
       }),
-      ...stockAlert(item),
+      ...nextAlert,
       inventoryId: item._id,
       updatedAt: ts,
     };
-    return Alerts.save(alert._id, alert);
+    const saved = await Alerts.save(alert._id, alert);
+
+    if (shouldPush) {
+      await sendPushNotification({
+        targetRole: "admin",
+        title:
+          nextAlert.severity === "critical"
+            ? `OUT OF STOCK: ${item.name}`
+            : `Low Stock Alert: ${item.name}`,
+        body: nextAlert.message,
+        tag: `stock-${item._id}`,
+        url: "/",
+      }).catch(() => {});
+    }
+
+    return saved;
   }
 
   if (open) {
@@ -145,7 +335,7 @@ async function syncStockAlert(item) {
   return null;
 }
 
-app.get("/api/inventory", async (req, res) => {
+app.get("/api/inventory", requireAuth, async (req, res) => {
   const search = norm(req.query.search);
   const form = norm(req.query.form);
   let list = (await Inventory.all()).sort((a, b) =>
@@ -168,7 +358,7 @@ app.get("/api/inventory", async (req, res) => {
   res.json(paginate(list.map(invView), req.query));
 });
 
-app.post("/api/inventory", async (req, res) => {
+app.post("/api/inventory", requireAdmin, async (req, res) => {
   const { errors, data } = cleanInventory(req.body);
   if (errors.length) {
     return fail(res, 422, "Validation failed.", errors);
@@ -204,7 +394,7 @@ app.post("/api/inventory", async (req, res) => {
   res.status(201).json({ success: true, data: invView(doc) });
 });
 
-app.put("/api/inventory/:id", async (req, res) => {
+app.put("/api/inventory/:id", requireAdmin, async (req, res) => {
   const existing = await Inventory.get(req.params.id);
   if (!existing) return fail(res, 404, "Inventory item not found.");
   const { errors, data } = cleanInventory(req.body, existing);
@@ -226,7 +416,7 @@ app.put("/api/inventory/:id", async (req, res) => {
   res.json({ success: true, data: invView(doc) });
 });
 
-app.put("/api/inventory/:id/threshold", async (req, res) => {
+app.put("/api/inventory/:id/threshold", requireAdmin, async (req, res) => {
   const item = await Inventory.get(req.params.id);
   if (!item) return fail(res, 404, "Inventory item not found.");
   const threshold = Number(req.body?.threshold);
@@ -249,7 +439,7 @@ app.put("/api/inventory/:id/threshold", async (req, res) => {
   res.json({ success: true, data: invView(saved) });
 });
 
-app.put("/api/inventory/:id/restock", async (req, res) => {
+app.put("/api/inventory/:id/restock", requireAdmin, async (req, res) => {
   const item = await Inventory.get(req.params.id);
   if (!item) return fail(res, 404, "Inventory item not found.");
   const qty = Number(req.body?.quantity);
@@ -286,7 +476,7 @@ app.put("/api/inventory/:id/restock", async (req, res) => {
   res.json({ success: true, data: invView(saved) });
 });
 
-app.delete("/api/inventory/:id", async (req, res) => {
+app.delete("/api/inventory/:id", requireAdmin, async (req, res) => {
   const existing = await Inventory.get(req.params.id);
   if (!existing) return fail(res, 404, "Inventory item not found.");
   await Inventory.remove(existing._id);
@@ -313,7 +503,7 @@ app.delete("/api/inventory/:id", async (req, res) => {
 });
 
 // ---------- Alerts ----------
-app.get("/api/prescriptions/alerts/inventory", async (req, res) => {
+app.get("/api/prescriptions/alerts/inventory", requireAdmin, async (req, res) => {
   const data = (await Inventory.all())
     .filter(isLow)
     .map((i) => ({ _id: i._id, ...stockAlert(i) }))
@@ -321,7 +511,7 @@ app.get("/api/prescriptions/alerts/inventory", async (req, res) => {
   res.json({ success: true, total: data.length, data });
 });
 
-app.get("/api/alerts/log", async (req, res) => {
+app.get("/api/alerts/log", requireAdmin, async (req, res) => {
   let list = (await Alerts.all()).sort((a, b) =>
     String(b.createdAt).localeCompare(String(a.createdAt)),
   );
@@ -337,7 +527,7 @@ app.get("/api/alerts/log", async (req, res) => {
   res.json(paginate(list, req.query, 50));
 });
 
-app.put("/api/alerts/log/:id/resolve", async (req, res) => {
+app.put("/api/alerts/log/:id/resolve", requireAdmin, async (req, res) => {
   const alert = await Alerts.get(req.params.id);
   if (!alert) return fail(res, 404, "Alert not found.");
   Object.assign(alert, {
@@ -358,7 +548,7 @@ app.put("/api/alerts/log/:id/resolve", async (req, res) => {
 
 const CHANNELS = ["slack", "email", "sms"];
 const CHANNEL_STATUS = ["success", "failed", "pending"];
-app.put("/api/alerts/log/:id/channel", async (req, res) => {
+app.put("/api/alerts/log/:id/channel", requireAdmin, async (req, res) => {
   const alert = await Alerts.get(req.params.id);
   if (!alert) return fail(res, 404, "Alert not found.");
   const { channel, status, error } = req.body || {};
@@ -379,9 +569,33 @@ app.put("/api/alerts/log/:id/channel", async (req, res) => {
   res.json({ success: true, data: await Alerts.save(alert._id, alert) });
 });
 
-// ---------- Prescriptions ----------
-app.get("/api/prescriptions", async (req, res) => {
+app.post("/api/alerts/push-summary", requireAdmin, async (req, res) => {
+  const lowItems = (await Inventory.all()).filter(isLow);
+  const outCount = lowItems.filter((i) => i.stockQuantity === 0).length;
+  const lowCount = lowItems.length - outCount;
+
+  const result = await sendPushNotification({
+    targetRole: "admin",
+    title: `Stock Alert Summary: ${outCount} Out of Stock, ${lowCount} Low`,
+    body:
+      lowItems.length === 0
+        ? "All clinic medicines are currently above reorder levels."
+        : `Priority items: ${lowItems
+            .slice(0, 4)
+            .map((i) => `${i.name} (${i.stockQuantity})`)
+            .join(", ")}`,
+    tag: "stock-summary",
+    url: "/",
+  });
+  res.json({ success: true, data: { ...result, outCount, lowCount } });
+});
+
+// ---------- Prescriptions & Append & 3-Day Window ----------
+app.get("/api/prescriptions", requireAuth, async (req, res) => {
   let list = await Prescriptions.all();
+  if (req.user.role === "patient") {
+    list = list.filter((p) => norm(p.patientId) === norm(req.user.patientId));
+  }
   const status = norm(req.query.status);
   const search = norm(req.query.search);
   if (status && status !== "all") {
@@ -401,10 +615,10 @@ app.get("/api/prescriptions", async (req, res) => {
       String(a.updatedAt || a.createdAt || ""),
     ),
   );
-  res.json(paginate(list, req.query));
+  res.json(paginate(list.map(decorateWindow), req.query));
 });
 
-app.post("/api/prescriptions", async (req, res) => {
+app.post("/api/prescriptions", requireAdmin, async (req, res) => {
   const { p, errors } = cleanPrescription(req.body);
   if (errors.length) {
     return fail(
@@ -422,7 +636,13 @@ app.post("/api/prescriptions", async (req, res) => {
       },
     ]);
   }
-  const doc = { ...p, createdAt: now(), updatedAt: now() };
+  const ts = now();
+  const windowOpenedAt =
+    str(req.body?.windowOpenedAt, 40) &&
+    !Number.isNaN(Date.parse(req.body.windowOpenedAt))
+      ? new Date(req.body.windowOpenedAt).toISOString()
+      : ts;
+  const doc = { ...p, windowOpenedAt, createdAt: ts, updatedAt: ts };
   const saved = await Prescriptions.save(doc.prescriptionId, doc);
   await logActivity({
     type: "prescription",
@@ -431,20 +651,38 @@ app.post("/api/prescriptions", async (req, res) => {
     status: "info",
     refId: doc.prescriptionId,
   });
+
+  if (doc.patientId) {
+    await sendPushNotification({
+      targetRole: "patient",
+      patientId: doc.patientId,
+      title: `New Prescription ${doc.prescriptionId}`,
+      body: `${doc.items.length} medicine(s) prescribed by ${doc.doctorName}. 3-day dispensing window is open.`,
+      tag: `rx-${doc.prescriptionId}`,
+      url: "/",
+    }).catch(() => {});
+  }
+
   res.status(201).json({
     success: true,
     message: "Prescription saved.",
-    data: saved,
+    data: decorateWindow(saved),
   });
 });
 
-app.get("/api/prescriptions/:id", async (req, res) => {
+app.get("/api/prescriptions/:id", requireAuth, async (req, res) => {
   const p = await Prescriptions.get(req.params.id);
   if (!p) return fail(res, 404, `Prescription ${req.params.id} not found.`);
-  res.json({ success: true, data: p });
+  if (
+    req.user.role === "patient" &&
+    norm(p.patientId) !== norm(req.user.patientId)
+  ) {
+    return fail(res, 403, "Access denied for this prescription.");
+  }
+  res.json({ success: true, data: decorateWindow(p) });
 });
 
-app.put("/api/prescriptions/:id", async (req, res) => {
+app.put("/api/prescriptions/:id", requireAdmin, async (req, res) => {
   const existing = await Prescriptions.get(req.params.id);
   if (!existing) {
     return fail(res, 404, `Prescription ${req.params.id} not found.`);
@@ -481,11 +719,136 @@ app.put("/api/prescriptions/:id", async (req, res) => {
   res.json({
     success: true,
     message: "Prescription updated.",
-    data: saved,
+    data: decorateWindow(saved),
   });
 });
 
-app.delete("/api/prescriptions/:id", async (req, res) => {
+app.post("/api/prescriptions/:id/append", requireAdmin, async (req, res) => {
+  const existing = await Prescriptions.get(req.params.id);
+  if (!existing) {
+    return fail(res, 404, `Prescription ${req.params.id} not found.`);
+  }
+  if ((await Records.get(existing.prescriptionId))?.dispensedAt) {
+    return fail(
+      res,
+      409,
+      "This prescription has already been dispensed and cannot be appended.",
+    );
+  }
+
+  const errors = [];
+  const startIdx = existing.items?.length || 0;
+  const appendedItems = cleanPrescriptionItems(
+    req.body?.items,
+    errors,
+    startIdx,
+  );
+  if (errors.length) {
+    return fail(
+      res,
+      422,
+      "Validation failed. Please fix the medicine details.",
+      errors,
+    );
+  }
+
+  const appendNote = str(req.body?.notes, 500);
+  const mergedNotes = appendNote
+    ? [existing.notes, `[Appended ${now().slice(0, 10)}] ${appendNote}`]
+        .filter(Boolean)
+        .join("\n")
+    : existing.notes;
+
+  const ts = now();
+  const updated = {
+    ...existing,
+    items: [...(existing.items || []), ...appendedItems],
+    notes: mergedNotes,
+    status: existing.status === "cancelled" ? "cancelled" : "pending",
+    updatedAt: ts,
+    lastAppendedAt: ts,
+  };
+
+  await Records.remove(existing.prescriptionId);
+  const saved = await Prescriptions.save(existing.prescriptionId, updated);
+
+  await logActivity({
+    type: "prescription",
+    title: `Appended ${appendedItems.length} medicine(s) to ${saved.prescriptionId}`,
+    details: appendedItems.map((m) => m.medicineName).join(", "),
+    status: "info",
+    refId: saved.prescriptionId,
+  });
+
+  if (saved.patientId) {
+    await sendPushNotification({
+      targetRole: "patient",
+      patientId: saved.patientId,
+      title: `Prescription ${saved.prescriptionId} Updated`,
+      body: `Added ${appendedItems.length} medicine(s): ${appendedItems.map((m) => m.medicineName).join(", ")}.`,
+      tag: `rx-append-${saved.prescriptionId}`,
+      url: "/",
+    }).catch(() => {});
+  }
+
+  res.json({
+    success: true,
+    message: `Appended ${appendedItems.length} medicine(s) to ${saved.prescriptionId}.`,
+    data: decorateWindow(saved),
+  });
+});
+
+app.post(
+  "/api/prescriptions/:id/reopen-window",
+  requireAdmin,
+  async (req, res) => {
+    const existing = await Prescriptions.get(req.params.id);
+    if (!existing) {
+      return fail(res, 404, `Prescription ${req.params.id} not found.`);
+    }
+    if ((await Records.get(existing.prescriptionId))?.dispensedAt) {
+      return fail(
+        res,
+        409,
+        "Already-dispensed prescriptions cannot reopen a window.",
+      );
+    }
+
+    const ts = now();
+    const updated = {
+      ...existing,
+      windowOpenedAt: ts,
+      updatedAt: ts,
+    };
+    const saved = await Prescriptions.save(existing.prescriptionId, updated);
+    await logActivity({
+      type: "prescription",
+      title: `Reopened 3-day window for ${saved.prescriptionId}`,
+      details: `${saved.patientName} · Valid for 72h`,
+      status: "info",
+      refId: saved.prescriptionId,
+    });
+
+    if (saved.patientId) {
+      await sendPushNotification({
+        targetRole: "patient",
+        patientId: saved.patientId,
+        title: `3-Day Window Reopened (${saved.prescriptionId})`,
+        body: "Your prescription dispensing window is now open for 3 days.",
+        tag: `rx-window-${saved.prescriptionId}`,
+        url: "/",
+      }).catch(() => {});
+    }
+
+    res.json({
+      success: true,
+      message: "3-day dispensing window reopened.",
+      data: decorateWindow(saved),
+    });
+  },
+);
+
+app.delete("/api/prescriptions/:id", requireAdmin, async (req, res) => {
   const existing = await Prescriptions.get(req.params.id);
   if (!existing) {
     return fail(res, 404, `Prescription ${req.params.id} not found.`);
@@ -578,11 +941,23 @@ function matchItem(item, inventory) {
   };
 }
 
-app.post("/api/prescriptions/:id/match", async (req, res) => {
+app.post("/api/prescriptions/:id/match", requireAdmin, async (req, res) => {
   const p = await Prescriptions.get(req.params.id);
   if (!p) return fail(res, 404, `Prescription ${req.params.id} not found.`);
   if ((await Records.get(p.prescriptionId))?.dispensedAt) {
     return fail(res, 409, "This prescription has already been dispensed.");
+  }
+
+  const decorated = decorateWindow(p);
+  if (
+    decorated.windowStatus === "expired" &&
+    req.body?.overrideWindow !== true
+  ) {
+    return fail(
+      res,
+      422,
+      "The 3-day dispensing window for this prescription has expired. Reopen the 3-day window first.",
+    );
   }
 
   const inventory = await Inventory.all();
@@ -658,7 +1033,15 @@ app.post("/api/prescriptions/:id/match", async (req, res) => {
   });
 });
 
-app.get("/api/prescriptions/:id/record", async (req, res) => {
+app.get("/api/prescriptions/:id/record", requireAuth, async (req, res) => {
+  const p = await Prescriptions.get(req.params.id);
+  if (
+    p &&
+    req.user.role === "patient" &&
+    norm(p.patientId) !== norm(req.user.patientId)
+  ) {
+    return fail(res, 403, "Access denied for this dispensing record.");
+  }
   const record = await Records.get(req.params.id);
   if (!record) {
     return fail(res, 404, "No dispensing record yet. Run matching first.");
@@ -666,10 +1049,10 @@ app.get("/api/prescriptions/:id/record", async (req, res) => {
   res.json({ success: true, data: record });
 });
 
-// ---------- Dispensing ----------
+// ---------- Dispensing & Audit Logs ----------
 const DECISIONS = ["confirmed", "flagged", "skipped"];
 
-app.post("/api/prescriptions/:id/dispense", async (req, res) => {
+app.post("/api/prescriptions/:id/dispense", requireAdmin, async (req, res) => {
   const p = await Prescriptions.get(req.params.id);
   const record = await Records.get(req.params.id);
   if (!p || !record) {
@@ -678,6 +1061,19 @@ app.post("/api/prescriptions/:id/dispense", async (req, res) => {
   if (record.dispensedAt) {
     return fail(res, 409, "This prescription has already been dispensed.");
   }
+
+  const decorated = decorateWindow(p);
+  if (
+    decorated.windowStatus === "expired" &&
+    req.body?.overrideWindow !== true
+  ) {
+    return fail(
+      res,
+      422,
+      "The 3-day dispensing window for this prescription has expired. Reopen the window before dispensing.",
+    );
+  }
+
   const staffId = str(req.body?.staffId, 50);
   if (!staffId) {
     return fail(res, 422, "Staff ID is required.", [
@@ -802,10 +1198,21 @@ app.post("/api/prescriptions/:id/dispense", async (req, res) => {
     refId: p.prescriptionId,
   });
 
+  if (p.patientId) {
+    await sendPushNotification({
+      targetRole: "patient",
+      patientId: p.patientId,
+      title: `Prescription ${p.prescriptionId} ${fulfilment.label}`,
+      body: `Processed by ${staffId}. Check your patient history for medicine details.`,
+      tag: `dispensed-${p.prescriptionId}`,
+      url: "/",
+    }).catch(() => {});
+  }
+
   res.json({ success: true, message: "Dispensing recorded.", data: record });
 });
 
-app.get("/api/dispensing/logs", async (req, res) => {
+app.get("/api/dispensing/logs", requireAdmin, async (req, res) => {
   const [records, prescriptions] = await Promise.all([
     Records.all(),
     Prescriptions.all(),
@@ -876,8 +1283,172 @@ app.get("/api/dispensing/logs", async (req, res) => {
   res.json(paginate(logs, req.query, 50));
 });
 
+// ---------- Patient Portal (Dashboard & History) ----------
+function enrichPatientPrescription(rx, inventory, record) {
+  const decorated = decorateWindow(rx);
+  const invById = new Map(inventory.map((i) => [i._id, i]));
+
+  const itemsWithStock = (rx.items || []).map((item) => {
+    const matched = matchItem(item, inventory);
+    const inv = matched.matchedInventory?._id
+      ? invById.get(matched.matchedInventory._id)
+      : null;
+    const stockQty = inv ? inv.stockQuantity : 0;
+    const stockState = !inv
+      ? "unmatched"
+      : stockQty === 0
+        ? "out_of_stock"
+        : isLow(inv)
+          ? "low_stock"
+          : "in_stock";
+
+    return {
+      ...item,
+      matchType: matched.matchType,
+      matchedMedicineName: matched.matchedMedicineName,
+      availableQuantity: stockQty,
+      shelfLocation: inv?.shelfLocation || null,
+      stockState,
+    };
+  });
+
+  return {
+    ...decorated,
+    items: itemsWithStock,
+    dispensingRecord: record
+      ? {
+          dispensedAt: record.dispensedAt,
+          dispensedBy: record.dispensedBy,
+          fulfilmentLabel: record.fulfilment?.label || null,
+          itemDecisions: record.itemDecisions || [],
+          deductions: record.deductions || [],
+        }
+      : null,
+  };
+}
+
+app.get("/api/patient/dashboard", requireAuth, async (req, res) => {
+  const targetPatientId =
+    req.user.role === "admin" && req.query.patientId
+      ? str(req.query.patientId, 50)
+      : req.user.patientId;
+
+  if (!targetPatientId) {
+    return fail(res, 422, "Patient ID is required.");
+  }
+
+  const [allRx, inventory, records] = await Promise.all([
+    Prescriptions.all(),
+    Inventory.all(),
+    Records.all(),
+  ]);
+  const recMap = new Map(records.map((r) => [r.prescriptionId, r]));
+
+  const patientRx = allRx
+    .filter((p) => norm(p.patientId) === norm(targetPatientId))
+    .sort((a, b) =>
+      String(b.updatedAt || b.createdAt || "").localeCompare(
+        String(a.updatedAt || a.createdAt || ""),
+      ),
+    )
+    .map((rx) =>
+      enrichPatientPrescription(rx, inventory, recMap.get(rx.prescriptionId)),
+    );
+
+  const openWindowCount = patientRx.filter(
+    (p) => p.windowStatus === "open" || p.windowStatus === "expiring_soon",
+  ).length;
+  const expiringSoonCount = patientRx.filter(
+    (p) => p.windowStatus === "expiring_soon",
+  ).length;
+  const dispensedCount = patientRx.filter(
+    (p) => p.status === "dispensed",
+  ).length;
+  const expiredCount = patientRx.filter(
+    (p) => p.windowStatus === "expired",
+  ).length;
+
+  const activePrescriptions = patientRx.filter(
+    (p) => p.status !== "dispensed" && p.status !== "cancelled",
+  );
+
+  res.json({
+    success: true,
+    data: {
+      patient: {
+        patientId: targetPatientId,
+        name: req.user.name,
+        phone: req.user.phone || "",
+      },
+      stats: {
+        totalPrescriptions: patientRx.length,
+        openWindowCount,
+        expiringSoonCount,
+        dispensedCount,
+        expiredCount,
+      },
+      activePrescriptions,
+      recentHistory: patientRx.slice(0, 6),
+    },
+  });
+});
+
+app.get("/api/patient/history", requireAuth, async (req, res) => {
+  const targetPatientId =
+    req.user.role === "admin" && req.query.patientId
+      ? str(req.query.patientId, 50)
+      : req.user.patientId;
+
+  if (!targetPatientId) {
+    return fail(res, 422, "Patient ID is required.");
+  }
+
+  const [allRx, inventory, records] = await Promise.all([
+    Prescriptions.all(),
+    Inventory.all(),
+    Records.all(),
+  ]);
+  const recMap = new Map(records.map((r) => [r.prescriptionId, r]));
+
+  let list = allRx
+    .filter((p) => norm(p.patientId) === norm(targetPatientId))
+    .sort((a, b) =>
+      String(b.prescribedAt || b.createdAt || "").localeCompare(
+        String(a.prescribedAt || a.createdAt || ""),
+      ),
+    )
+    .map((rx) =>
+      enrichPatientPrescription(rx, inventory, recMap.get(rx.prescriptionId)),
+    );
+
+  const filter = norm(req.query.status);
+  const search = norm(req.query.search);
+
+  if (filter === "open") {
+    list = list.filter(
+      (p) => p.windowStatus === "open" || p.windowStatus === "expiring_soon",
+    );
+  } else if (filter === "dispensed") {
+    list = list.filter((p) => p.status === "dispensed");
+  } else if (filter === "expired") {
+    list = list.filter((p) => p.windowStatus === "expired");
+  }
+
+  if (search) {
+    list = list.filter(
+      (p) =>
+        norm(p.prescriptionId).includes(search) ||
+        norm(p.doctorName).includes(search) ||
+        norm(p.diagnosis).includes(search) ||
+        (p.items || []).some((it) => norm(it.medicineName).includes(search)),
+    );
+  }
+
+  res.json(paginate(list, req.query, 50));
+});
+
 // ---------- Dashboard Summary ----------
-app.get("/api/dashboard/summary", async (req, res) => {
+app.get("/api/dashboard/summary", requireAdmin, async (req, res) => {
   const [inventory, prescriptions, alerts, activities] = await Promise.all([
     Inventory.all(),
     Prescriptions.all(),
@@ -899,15 +1470,22 @@ app.get("/api/dashboard/summary", async (req, res) => {
   const queue = rxSorted
     .filter((p) => p.status === "pending" || p.status === "matched")
     .slice(0, 8)
-    .map((p) => ({
-      prescriptionId: p.prescriptionId,
-      patientName: p.patientName,
-      doctorName: p.doctorName,
-      diagnosis: p.diagnosis,
-      status: p.status,
-      itemsCount: p.items?.length || 0,
-      prescribedAt: p.prescribedAt,
-    }));
+    .map((p) => {
+      const dec = decorateWindow(p);
+      return {
+        prescriptionId: p.prescriptionId,
+        patientName: p.patientName,
+        patientId: p.patientId,
+        doctorName: p.doctorName,
+        diagnosis: p.diagnosis,
+        status: p.status,
+        itemsCount: p.items?.length || 0,
+        prescribedAt: p.prescribedAt,
+        windowStatus: dec.windowStatus,
+        windowExpiresAt: dec.windowExpiresAt,
+        windowRemainingMs: dec.windowRemainingMs,
+      };
+    });
 
   const watchlist = [...outOfStockList, ...lowStockList]
     .sort((a, b) => a.stockQuantity - b.stockQuantity)
@@ -999,6 +1577,8 @@ app.use((err, req, res, next) => {
 // ---------- Bootstrap ----------
 const dbInfo = await initDb();
 await seedInventory();
+await seedUsers();
+await initPush();
 
 const server = app.listen(PORT, HOST, async () => {
   console.log(
@@ -1007,13 +1587,20 @@ const server = app.listen(PORT, HOST, async () => {
   if ((await Alerts.count()) === 0) {
     const lowItems = (await Inventory.all()).filter(isLow);
     for (const item of lowItems) {
-      await syncStockAlert(item);
+      await syncStockAlert(item, { notifyPush: false });
     }
   }
   if ((await Prescriptions.count()) === 0) {
-    await seedDemo(`http://${HOST}:${PORT}/api`).catch((e) =>
+    const admin = await Users.get("admin-1");
+    let seedToken = null;
+    if (admin) {
+      const sess = await createSession(admin);
+      seedToken = sess.token;
+    }
+    await seedDemo(`http://${HOST}:${PORT}/api`, seedToken).catch((e) =>
       console.error("Demo seed failed:", e.message),
     );
+    if (seedToken) await revokeSession(seedToken);
   }
 });
 

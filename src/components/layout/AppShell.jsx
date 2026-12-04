@@ -8,9 +8,12 @@ import {
   FilePlus2,
   History,
   LayoutDashboard,
+  LogOut,
   Package,
   Pill,
   Settings2,
+  ShieldCheck,
+  User,
 } from "lucide-react";
 import { cn } from "../../lib/utils.js";
 import { Badge } from "../ui/badge.jsx";
@@ -62,6 +65,8 @@ export function LanguageSwitcher({ compact = false }) {
 }
 
 export function AppShell({
+  user,
+  onLogout,
   activeTab,
   onSelectTab,
   alertCount = 0,
@@ -70,21 +75,27 @@ export function AppShell({
 }) {
   const { t } = useTranslation();
   const [a11yOpen, setA11yOpen] = useState(false);
+  const isAdmin = user?.role === "admin";
 
-  const navItems = [
-    { id: "overview", label: t("app.tabs.overview"), icon: LayoutDashboard },
-    { id: "new", label: t("app.tabs.new"), icon: FilePlus2 },
-    { id: "edit", label: t("app.tabs.edit"), icon: ClipboardEdit },
-    { id: "dispense", label: t("app.tabs.dispense"), icon: Pill },
-    { id: "inventory", label: t("app.tabs.inventory"), icon: Package },
-    { id: "history", label: t("app.tabs.history"), icon: History },
-    {
-      id: "alerts",
-      label: t("app.tabs.alerts"),
-      icon: BellRing,
-      badge: alertCount > 0 ? alertCount : null,
-    },
-  ];
+  const navItems = isAdmin
+    ? [
+        { id: "overview", label: t("app.tabs.overview"), icon: LayoutDashboard },
+        { id: "new", label: t("app.tabs.new"), icon: FilePlus2 },
+        { id: "edit", label: t("app.tabs.edit"), icon: ClipboardEdit },
+        { id: "dispense", label: t("app.tabs.dispense"), icon: Pill },
+        { id: "inventory", label: t("app.tabs.inventory"), icon: Package },
+        { id: "history", label: t("app.tabs.history"), icon: History },
+        {
+          id: "alerts",
+          label: t("app.tabs.alerts"),
+          icon: BellRing,
+          badge: alertCount > 0 ? alertCount : null,
+        },
+      ]
+    : [
+        { id: "patient-dashboard", label: "My Dashboard", icon: LayoutDashboard },
+        { id: "patient-history", label: "My History", icon: History },
+      ];
 
   const dbLabel =
     dbInfo?.db === "mongodb"
@@ -154,7 +165,28 @@ export function AppShell({
           })}
         </nav>
 
-        <div className="space-y-3 border-t border-border p-4">
+        <div className="space-y-2.5 border-t border-border p-4">
+          {user && (
+            <div className="rounded-lg border border-border bg-muted/45 px-3 py-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-foreground truncate">
+                  {isAdmin ? (
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-primary" />
+                  ) : (
+                    <User className="h-3.5 w-3.5 shrink-0 text-primary" />
+                  )}
+                  <span className="truncate">{user.name}</span>
+                </span>
+                <Badge variant="secondary" className="uppercase text-[10px]">
+                  {user.role}
+                </Badge>
+              </div>
+              <p className="mt-0.5 font-mono text-[11px] text-muted-foreground truncate">
+                {isAdmin ? user.staffId || user.username : user.patientId}
+              </p>
+            </div>
+          )}
+
           <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs">
             <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
               <Database className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
@@ -175,15 +207,29 @@ export function AppShell({
 
           <LanguageSwitcher />
 
-          <Button
-            variant="outline"
-            size="sm"
-            className="w-full justify-start"
-            onClick={() => setA11yOpen(true)}
-          >
-            <Settings2 className="h-4 w-4" />
-            {t("app.accessibility")}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex-1 justify-start"
+              onClick={() => setA11yOpen(true)}
+            >
+              <Settings2 className="h-4 w-4" />
+              {t("app.accessibility")}
+            </Button>
+            {onLogout && (
+              <Button
+                id="logout-btn"
+                variant="outline"
+                size="icon-sm"
+                title="Sign out"
+                aria-label="Sign out"
+                onClick={onLogout}
+              >
+                <LogOut className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
         </div>
       </aside>
 
@@ -198,11 +244,11 @@ export function AppShell({
               {t("app.title")}
             </h1>
             <p className="truncate text-[11px] text-muted-foreground">
-              {dbLabel}
+              {user ? `${user.name} (${user.role})` : dbLabel}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <LanguageSwitcher compact />
           <Button
             variant="outline"
@@ -212,6 +258,16 @@ export function AppShell({
           >
             <Settings2 className="h-4 w-4" />
           </Button>
+          {onLogout && (
+            <Button
+              variant="outline"
+              size="icon-sm"
+              onClick={onLogout}
+              aria-label="Sign out"
+            >
+              <LogOut className="h-4 w-4" />
+            </Button>
+          )}
         </div>
       </header>
 

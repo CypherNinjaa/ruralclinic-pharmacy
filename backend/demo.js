@@ -2,6 +2,7 @@
 // Runs once, only when there are no prescriptions yet.
 const DEMO = [
   {
+    daysAgo: 4,
     rx: {
       prescriptionId: "DEMO-RX-001",
       patientName: "Ramesh Kumar",
@@ -33,6 +34,7 @@ const DEMO = [
     dispense: true,
   },
   {
+    daysAgo: 3,
     rx: {
       prescriptionId: "DEMO-RX-002",
       patientName: "Lakshmi Devi",
@@ -63,6 +65,7 @@ const DEMO = [
     dispense: true,
   },
   {
+    daysAgo: 1,
     rx: {
       prescriptionId: "DEMO-RX-003",
       patientName: "Suresh Patel",
@@ -93,6 +96,7 @@ const DEMO = [
     match: true,
   },
   {
+    daysAgo: 2,
     rx: {
       prescriptionId: "DEMO-RX-004",
       patientName: "Priya Reddy",
@@ -114,6 +118,7 @@ const DEMO = [
     },
   },
   {
+    daysAgo: 0,
     rx: {
       prescriptionId: "DEMO-RX-005",
       patientName: "Mohan Singh",
@@ -144,11 +149,13 @@ const DEMO = [
   },
 ];
 
-export async function seedDemo(api) {
+export async function seedDemo(api, token = null) {
   const call = async (path, method = "GET", body) => {
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
     const res = await fetch(api + path, {
       method,
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: body && JSON.stringify(body),
     });
     const json = await res.json();
@@ -158,19 +165,23 @@ export async function seedDemo(api) {
   const day = (n) =>
     new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 
-  for (const [i, d] of DEMO.entries()) {
+  for (const d of DEMO) {
     const id = d.rx.prescriptionId;
     await call("/prescriptions", "POST", {
       ...d.rx,
-      prescribedAt: day(DEMO.length - i),
+      prescribedAt: day(d.daysAgo),
+      windowOpenedAt: new Date(Date.now() - d.daysAgo * 86400000).toISOString(),
       status: "pending",
       notes: "Demo data",
     });
     if (!d.match && !d.dispense) continue;
-    const match = await call(`/prescriptions/${id}/match`, "POST");
+    const match = await call(`/prescriptions/${id}/match`, "POST", {
+      overrideWindow: true,
+    });
     if (!d.dispense) continue;
     await call(`/prescriptions/${id}/dispense`, "POST", {
       staffId: "STAFF-01",
+      overrideWindow: true,
       itemDecisions: match.matchedItems.map((m, index) => ({
         index,
         prescriptionItemName: m.prescriptionItem.medicineName,

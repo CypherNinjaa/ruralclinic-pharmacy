@@ -8,11 +8,13 @@ A clinical prescription dispensing, inventory safety, and stock-alert portal bui
 
 ## Core Capabilities
 
-- **Prescription Management**: Multi-step prescription creation (`NewPrescriptionPage`) with inventory autocomplete and client/server validation, plus an interactive diff-tracking editor (`EditPrescriptionPage`) that guards already-dispensed records.
-- **Smart Inventory Matching**: 4-tier matching engine (`exact` = 100%, `generic` = 85%, `alternative` = 60%, `unmatched` = 0%) that selects optimal batches with sufficient stock and flags substitutions or shortages for staff review.
-- **Dispensing & Audit Logs**: 4-step physical verification and pharmacist authorization (`Staff ID`) workflow (`DispensePage`) featuring an atomic pre-dispense out-of-stock guard, printable receipts, and searchable/expandable dispensing audit logs (`HistoryPage`).
-- **Stock Alert & Notification Tracking**: Automatic creation, severity escalation (`warning` vs `critical`), and auto-resolution of low-stock and out-of-stock alerts (`AlertsPage`), including per-channel (`sms`, `email`, `slack`) delivery status tracking and 30-second auto-refresh.
-- **Multi-Language & Accessibility**: Built-in **English (`en`)**, **Hindi (`hi`)**, and **Telugu (`te`)** translations (`i18next`), plus **Large-Text Mode** (`18px` base scale) and **High-Contrast Mode** persisted in `localStorage`.
+- **Role-Based Authentication & Portals**: Dedicated login & registration (`LoginPage`) supporting **Admin / Pharmacist** staff (`admin` / `admin123`) and **Patient** self-service accounts (`PT-1001`–`PT-1005` / `1234`) backed by scrypt password hashing and Bearer sessions (`backend/auth.js`).
+- **Patient Dashboard & History**: Patients view their active prescriptions, 3-day open window countdowns, live clinic medicine availability (`In Stock`, `Low Stock`, `Out of Stock`) in `PatientDashboardPage`, and searchable/filterable prescription timelines in `PatientHistoryPage`.
+- **Prescription Management & Append**: Multi-step prescription creation (`NewPrescriptionPage`), diff-tracking editing (`EditPrescriptionPage`), and an **Append Medicines** workflow (`POST /api/prescriptions/:id/append`, `AppendPrescriptionDialog`) to add follow-up medicines to existing non-dispensed prescriptions without overwriting history.
+- **3-Day (72-Hour) Dispensing Window**: Prescriptions include an enforced 72-hour active window (`WindowStatusBadge`), automatic `422` protection against expired matching/dispensing, and an Admin **Reopen 3-Day Window** action (`POST /api/prescriptions/:id/reopen-window`).
+- **Smart Inventory Matching & Dispensing**: 4-tier matching engine (`exact`, `generic`, `alternative`, `unmatched`), 4-step physical verification & `Staff ID` authorization (`DispensePage`), printable receipts, and searchable audit logs (`HistoryPage`).
+- **Low Stock, Out of Stock & Mobile Web Push**: Real-time low-stock (`warning`) and out-of-stock (`critical`) badges across Admin and Patient portals, plus PWA Service Worker (`public/sw.js`) & `web-push` notifications (`backend/push.js`) for stock alerts, manual stock summary broadcasts (`POST /api/alerts/push-summary`), and new patient prescriptions.
+- **Multi-Language & Accessibility**: Built-in **English (`en`)**, **Hindi (`hi`)**, and **Telugu (`te`)** translations (`i18next`), plus **Large-Text Mode** and **High-Contrast Mode** persisted in `localStorage`.
 
 ---
 
@@ -22,7 +24,7 @@ A clinical prescription dispensing, inventory safety, and stock-alert portal bui
 |---|---|
 | **Frontend** | React 19 (`react` `^19.2.0`), Vite 7 (`^7.0.0`), Tailwind CSS v4 (`@tailwindcss/vite` `^4.3.5`), shadcn/ui-style primitives (`class-variance-authority`, `clsx`, `tailwind-merge`), Lucide icons (`lucide-react` `^1.86.0`) |
 | **Internationalization** | `i18next` (`^27.2.10`), `react-i18next` (`^18.0.3`), `i18next-browser-languagedetector` (`^8.3.1`) |
-| **Backend** | Express 5 (`express` `^5.3.0`), ESM (`"type": "module"`) |
+| **Backend** | Express 5 (`express` `^5.3.0`), ESM (`"type": "module"`), `web-push` (VAPID Web Push notifications) |
 | **Database** | **MongoDB** primary (`mongodb` Node.js driver `^7.9.1`) + **`node:sqlite`** (`DatabaseSync` WAL mode) automatic fallback |
 
 ---
@@ -119,11 +121,14 @@ npm run dev
 On first launch against an empty database, the backend automatically seeds **10 sample medicines** and **5 demo prescriptions** (`DEMO-RX-001` to `DEMO-RX-005`).
 
 ### Step 5: Verify Everything Is Working
-1. Open **`http://localhost:5173`** in any browser.
-2. Check the bottom-left sidebar badge:
+1. Open **`http://localhost:5173`** in any browser to reach the **Login Page**.
+2. Sign in using the one-click demo buttons or enter:
+   - **Admin / Pharmacist**: Username `admin` · Password `admin123`
+   - **Patient Portal**: Patient ID `PT-1003` (Suresh Patel — shows In Stock + Out of Stock items) or `PT-1001` (Ramesh Kumar — shows dispensed history) · Password `1234`
+3. Check the bottom-left sidebar badge (when logged in):
    - **MongoDB Connected** (green dot) means it is reading/writing to MongoDB.
    - **SQLite Local** (amber dot) means it is running in built-in SQLite fallback mode.
-3. Optional health check URL: open **`http://127.0.0.1:5000/api/health`** — you should see `"status": "ok"` and `"dbState": "connected"`.
+4. Optional health check URL: open **`http://127.0.0.1:5000/api/health`** — you should see `"status": "ok"` and `"dbState": "connected"`.
 
 ### Optional: Open from Another Device on the Same Clinic Wi-Fi/LAN
 1. Copy `.env.example` to `.env` and set `HOST=0.0.0.0`.
@@ -157,6 +162,9 @@ Copy `.env.example` to configure settings. Vite reads `VITE_*` variables from `.
 | `MONGO_DB` | `ruralclinic_pharmacy` | MongoDB database name. |
 | `DB_FILE` | `backend/data/pharmacy.db` | SQLite file path used in `sqlite` or fallback mode. |
 | `CORS_ORIGIN` | *(unset)* | Allowed `Access-Control-Allow-Origin` value (e.g., `http://localhost:5173`). Omit when using the same-origin Vite proxy. |
+| `VAPID_SUBJECT` | `mailto:pharmacy@ruralclinic.local` | Contact `mailto:` or origin URI used in VAPID headers for Web Push. |
+| `VAPID_PUBLIC_KEY` | *(auto-generated)* | Optional fixed VAPID public key. When unset, keys are generated once and stored in MongoDB/SQLite `settings`. |
+| `VAPID_PRIVATE_KEY` | *(auto-generated)* | Optional fixed VAPID private key matching `VAPID_PUBLIC_KEY`. |
 
 ---
 
@@ -175,34 +183,41 @@ ruralclinic-pharmacy/
 ├── public/
 │   ├── clinic-hero-banner.jpg
 │   ├── favicon.svg
-│   └── medicine-inventory-banner.jpg
+│   ├── manifest.webmanifest         # PWA manifest for mobile installation & push
+│   ├── medicine-inventory-banner.jpg
+│   └── sw.js                        # Service Worker for background Web Push notifications
 ├── backend/
+│   ├── auth.js                      # scrypt auth, Bearer sessions, seeded Admin/Patient users
 │   ├── data/                        # Runtime SQLite storage (pharmacy.db)
 │   ├── db.js                        # Dual-driver store (MongoDB + node:sqlite)
 │   ├── demo.js                      # Seeds 5 demo prescriptions via API
+│   ├── push.js                      # web-push integration & VAPID key management
 │   ├── seed.js                      # Seeds 10 sample medicines into inventory
 │   ├── server.js                    # Express 5 REST API (/api/*) & bootstrap
-│   └── validators.js                # Shared prescription & inventory validators
+│   └── validators.js                # Shared prescription, item-append & inventory validators
 └── src/
-    ├── App.jsx                      # Tab router & top-level shell state
+    ├── App.jsx                      # Auth gate, role-based router & top-level shell state
     ├── index.css                    # Clinical Daylight Apothecary tokens & modes
     ├── main.jsx                     # React root & persisted accessibility classes
     ├── components/
     │   ├── layout/
     │   │   ├── AccessibilityDialog.jsx
-    │   │   └── AppShell.jsx         # Sidebar, mobile nav, LanguageSwitcher, DB pill
+    │   │   └── AppShell.jsx         # Role-aware sidebar, mobile nav, LanguageSwitcher, logout
     │   ├── shared/
+    │   │   ├── AppendPrescriptionDialog.jsx
     │   │   ├── EmptyState.jsx
     │   │   ├── LoadingSkeleton.jsx
     │   │   ├── MetricStrip.jsx
     │   │   ├── PageHeader.jsx
     │   │   ├── PrescriptionItemCard.jsx
     │   │   ├── PrescriptionQueueCard.jsx
+    │   │   ├── PushNotificationCard.jsx
     │   │   ├── RestockDialog.jsx
     │   │   ├── StatusBadge.jsx
     │   │   ├── StepProgress.jsx
     │   │   ├── StockLevelBar.jsx
-    │   │   └── ValidationSummary.jsx
+    │   │   ├── ValidationSummary.jsx
+    │   │   └── WindowStatusBadge.jsx
     │   └── ui/
     │       ├── alert.jsx
     │       ├── badge.jsx
@@ -218,8 +233,9 @@ ruralclinic-pharmacy/
     │       ├── tabs.jsx
     │       └── textarea.jsx
     ├── lib/
-    │   ├── api.js                   # Typed fetch wrapper for /api/*
+    │   ├── api.js                   # Typed fetch wrapper & Bearer session helpers
     │   ├── i18n.js                  # EN / HI / TE translations & detector
+    │   ├── push.js                  # Browser Service Worker & PushManager helpers
     │   ├── utils.js                 # cn() & date/time formatters
     │   └── validation.js            # Client-side form validation rules
     └── pages/
@@ -228,8 +244,11 @@ ruralclinic-pharmacy/
         ├── EditPrescriptionPage.jsx
         ├── HistoryPage.jsx
         ├── InventoryPage.jsx
+        ├── LoginPage.jsx
         ├── NewPrescriptionPage.jsx
-        └── OverviewPage.jsx
+        ├── OverviewPage.jsx
+        ├── PatientDashboardPage.jsx
+        └── PatientHistoryPage.jsx
 ```
 
 ---
@@ -241,26 +260,39 @@ All endpoints are served under `/api`. See [docs/DOCUMENTATION.md](docs/DOCUMENT
 | Group | Method & Path | Purpose |
 |---|---|---|
 | **Health & Summary** | `GET /api/health` | Backend status, active DB driver (`mongodb` / `sqlite`), and target |
-| | `GET /api/dashboard/summary` | Inventory/prescription/alert metrics, queue, watchlist, recent activity |
+| | `GET /api/dashboard/summary` | Inventory/prescription/alert metrics, queue, watchlist, recent activity *(Admin)* |
+| **Auth & Accounts** | `POST /api/auth/login` | Sign in with Admin (`admin`) or Patient ID (`PT-1001`) credentials |
+| | `POST /api/auth/register` | Register a new Patient self-service account |
+| | `GET /api/auth/me` | Return current authenticated user profile |
+| | `POST /api/auth/logout` | Invalidate the active Bearer session |
+| **Patient Portal** | `GET /api/patient/dashboard` | Patient summary KPIs, 3-day window statuses, and live stock availability |
+| | `GET /api/patient/history` | Filterable/searchable prescription & dispensing history for the signed-in patient |
+| **Web Push** | `GET /api/push/vapid-public-key` | Return VAPID public key for browser/mobile `PushManager` subscription |
+| | `POST /api/push/subscribe` | Save browser/mobile Web Push subscription for current user |
+| | `POST /api/push/unsubscribe` | Remove a push subscription endpoint |
+| | `POST /api/push/test` | Send a live test Web Push notification to the current user's devices |
 | **Inventory** | `GET /api/inventory` | Paginated inventory list with `search`, `form`, `lowStock`, `outOfStock` filters |
 | | `POST /api/inventory` | Add a new medicine batch (returns `409` on duplicate name + strength) |
 | | `PUT /api/inventory/:id` | Update inventory details and synchronize stock alerts |
 | | `PUT /api/inventory/:id/threshold` | Update `reorderThreshold` and auto-sync/resolve stock alerts |
 | | `PUT /api/inventory/:id/restock` | Increment stock quantity (and optional batch/expiry) & sync alerts |
 | | `DELETE /api/inventory/:id` | Remove an inventory item and auto-resolve its open alerts |
-| **Prescriptions** | `GET /api/prescriptions` | Paginated prescriptions with `status` and `search` filters |
+| **Prescriptions** | `GET /api/prescriptions` | Paginated prescriptions (scoped to patient for `patient` role) with filters |
 | | `POST /api/prescriptions` | Create a new prescription (`409` if `prescriptionId` already exists) |
-| | `GET /api/prescriptions/:id` | Fetch a single prescription by `prescriptionId` |
+| | `GET /api/prescriptions/:id` | Fetch a single prescription with 3-day window metadata |
 | | `PUT /api/prescriptions/:id` | Update a non-dispensed prescription (clears stale match record) |
+| | `POST /api/prescriptions/:id/append` | Append follow-up medicines & optional note to a non-dispensed prescription |
+| | `POST /api/prescriptions/:id/reopen-window` | Reopen an expired 72-hour dispensing window for 3 more days *(Admin)* |
 | | `DELETE /api/prescriptions/:id` | Delete a non-dispensed prescription and un-dispensed match record |
-| **Matching & Dispensing** | `POST /api/prescriptions/:id/match` | Run 4-tier inventory matching and save/update dispensing record |
+| **Matching & Dispensing** | `POST /api/prescriptions/:id/match` | Run 4-tier inventory matching (`422` if 3-day window expired) |
 | | `GET /api/prescriptions/:id/record` | Retrieve stored matching/dispensing record |
-| | `POST /api/prescriptions/:id/dispense` | Atomically validate, deduct stock, update alerts, and finalize dispense |
-| | `GET /api/dispensing/logs` | Paginated audit logs of completed/flagged dispenses |
+| | `POST /api/prescriptions/:id/dispense` | Atomically validate window/stock, deduct stock, update alerts, finalize dispense |
+| | `GET /api/dispensing/logs` | Paginated audit logs of completed/flagged dispenses *(Admin)* |
 | **Alerts** | `GET /api/prescriptions/alerts/inventory` | Live list of low-stock and out-of-stock inventory items |
 | | `GET /api/alerts/log` | Paginated alert history filtered by `resolved`, `severity`, `alertType` |
 | | `PUT /api/alerts/log/:id/resolve` | Manually mark an open alert as resolved |
 | | `PUT /api/alerts/log/:id/channel` | Update `sms` / `email` / `slack` notification delivery status |
+| | `POST /api/alerts/push-summary` | Broadcast Out-of-Stock & Low-Stock summary Web Push to subscribed Admin devices |
 
 ---
 

@@ -59,7 +59,7 @@ Implemented in `backend/db.js`, the persistence layer provides an identical asyn
 
 ### Collections & Storage Pattern
 
-`COLLECTIONS = ["prescriptions", "records", "inventory", "alerts", "activities"]`
+`COLLECTIONS = ["prescriptions", "records", "inventory", "alerts", "activities", "users", "sessions", "push_subscriptions", "settings"]`
 
 - **Upsert Pattern with String `_id`**: Every document uses an explicit string `_id` passed to `save(id, doc)`, which injects `{ ...doc, _id: String(id) }`.
   - **MongoDB**: Calls `collection.replaceOne({ _id: key }, payload, { upsert: true })`.
@@ -77,6 +77,10 @@ Implemented in `backend/db.js`, the persistence layer provides an identical asyn
 | `records` | `prescriptionId` | `prescriptionId`, `matchedItems[]`, `fulfilment`, `overallStatus`, `matchedAt`, `dispensedAt`, `dispensedBy`, `itemDecisions[]`, `deductions[]`, `alerts[]` | `_id` (primary) |
 | `alerts` | `newId()` | `inventoryId`, `medicineName`, `genericName`, `dosage`, `currentStock`, `reorderLevel`, `severity`, `alertType`, `message`, `resolved`, `autoResolved`, `resolvedAt`, `notifications[]`, `createdAt`, `updatedAt` | `{ resolved: 1, createdAt: -1 }` |
 | `activities` | `newId()` | `type`, `title`, `details`, `status`, `refId`, `createdAt` | `{ createdAt: -1 }` |
+| `users` | `newId()` | `role` (`"admin" \| "patient"`), `username`, `patientId`, `name`, `age`, `phone`, `passwordHash`, `createdAt` | `{ username: 1 }`, `{ patientId: 1 }` |
+| `sessions` | `token` | `userId`, `role`, `patientId`, `createdAt`, `expiresAt` | `{ expiresAt: 1 }` |
+| `push_subscriptions` | `sha256(endpoint)` | `endpoint`, `keys`, `userId`, `role`, `patientId`, `deviceLabel`, `createdAt` | `{ role: 1 }` |
+| `settings` | key string | e.g., `"vapid_keys"` (`publicKey`, `privateKey`, `createdAt`) | `_id` (primary) |
 
 ---
 
@@ -479,19 +483,22 @@ Defined in `backend/server.js`:
 ### 5.1 Application Shell & Routing (`src/main.jsx`, `src/App.jsx`)
 
 - `src/main.jsx` initializes `i18n`, restores persisted accessibility body classes (`large-text-mode`, `high-contrast-mode`), and mounts `<App />`.
-- `src/App.jsx` manages SPA tab state (`activeTab`: `"overview" | "new" | "edit" | "dispense" | "inventory" | "history" | "alerts"`), cross-tab prescription handoff (`selectedRxId` passed into `EditPrescriptionPage` and `DispensePage`), live unresolved `alertCount`, and `dbInfo` from `GET /api/health`.
+- `src/App.jsx` manages authentication state (`token`, `user`, `clinic-auth-expired` listener, `LoginPage`), role-based navigation (`admin`: `"overview" | "new" | "edit" | "dispense" | "inventory" | "history" | "alerts"`; `patient`: `"patient_dashboard" | "patient_history"`), cross-tab prescription handoff (`selectedRxId`), live unresolved `alertCount`, and `dbInfo` from `GET /api/health`.
 
 ### 5.2 Pages (`src/pages/`)
 
 | File | Export | Responsibilities |
 |---|---|---|
-| `OverviewPage.jsx` | `OverviewPage` | 4-card KPI `MetricStrip`, ready-to-dispense queue, recent clinic activity feed, low/out-of-stock watchlist with inline `RestockDialog`, clinic hero card (`/clinic-hero-banner.jpg`). |
+| `LoginPage.jsx` | `LoginPage` | Tabbed authentication (`Patient Login`, `Admin Login`, `Register`) plus one-click demo quick-login access (`PT-1003`, `PT-1001`, `admin`). |
+| `PatientDashboardPage.jsx` | `PatientDashboardPage` | Patient KPIs, active prescriptions with `WindowStatusBadge`, live medicine stock badges (`In Stock`, `Low Stock`, `Out of Stock`), and `PushNotificationCard`. |
+| `PatientHistoryPage.jsx` | `PatientHistoryPage` | Searchable and status-filtered (`All History`, `3-Day Window Open`, `Dispensed`, `Expired`) expandable prescription timeline for the signed-in patient. |
+| `OverviewPage.jsx` | `OverviewPage` | 4-card KPI `MetricStrip`, ready-to-dispense queue with `Append` modal & 3-day window badges, recent clinic activity feed, low/out-of-stock watchlist with inline `RestockDialog`, clinic hero card. |
 | `NewPrescriptionPage.jsx` | `NewPrescriptionPage` | 3-step creation wizard (`StepProgress` + Step 4 success view) with header/item validation (`ValidationSummary`), catalog `<datalist>` autocomplete, inline `Run Auto-Match Engine`, and direct handoff to Dispense. |
-| `EditPrescriptionPage.jsx` | `EditPrescriptionPage` | Lookup or select non-dispensed prescriptions, live field-level diff counter (`changedCount`) & `Edited` badges, `Reset Changes` / `Undo`, read-only protection when `status === "dispensed"`, inline match trigger. |
-| `DispensePage.jsx` | `DispensePage` | 4-step guided dispensing workflow: (1) load & auto-match Rx, (2) step-by-step physical verification (`Confirm Dispense` disabled when unmatched/out-of-stock, or `Flag for Review` with optional reason), (3) summary & `Staff ID` authorization, (4) stock deductions, triggered alerts & printable receipt `Dialog` (`window.print()`). |
+| `EditPrescriptionPage.jsx` | `EditPrescriptionPage` | Lookup or select non-dispensed prescriptions, `WindowStatusBadge` + **Reopen 3-Day Window**, **Append Medicines** dialog trigger, live field-level diff counter (`changedCount`), `Reset Changes` / `Undo`, read-only protection when `status === "dispensed"`. |
+| `DispensePage.jsx` | `DispensePage` | 4-step guided dispensing workflow with 3-day window expiry guard & one-click reopen recovery, inline `Append` button, physical verification, `Staff ID` authorization, atomic stock deduction, and printable receipt `Dialog`. |
 | `InventoryPage.jsx` | `InventoryPage` | Inventory banner (`/medicine-inventory-banner.jpg`) with tracked/low/out counts, search + `All Stock` / `Low Stock` / `Out of Stock` tabs, inline `reorderThreshold` editor, `RestockDialog`, `Add Medicine` modal, and delete action. |
 | `HistoryPage.jsx` | `HistoryPage` | Audit log table filtered by `all` / `completed` / `flagged`, text search, and date picker; expandable rows showing per-item decisions and inventory deductions. |
-| `AlertsPage.jsx` | `AlertsPage` | Alert metrics strip, 30-second `Auto-Refresh` switch, and 3 sub-tabs: `Active Stock Alerts`, `Alert Logs & Notifications` (Open/Resolved/All filter, manual `Resolve`, and per-channel `sms`/`email`/`slack` Sent/Failed toggles), and `Low-Stock Medicines` table. |
+| `AlertsPage.jsx` | `AlertsPage` | `Out of Stock` & `Low Stock` metrics strip, `PushNotificationCard` with manual `Push Stock Summary` broadcast, 30-second `Auto-Refresh` switch, active alert cards, channel status logs, and low/out-of-stock inventory table. |
 
 ### 5.3 Layout Components (`src/components/layout/`)
 
@@ -504,17 +511,20 @@ Defined in `backend/server.js`:
 
 | File | Export | Purpose |
 |---|---|---|
+| `AppendPrescriptionDialog.jsx` | `AppendPrescriptionDialog` | Modal dialog reusing `PrescriptionItemCard` & `validateItems` to append follow-up medicines via `POST /api/prescriptions/:id/append`. |
 | `EmptyState.jsx` | `EmptyState` | Dashed empty-state card with optional icon, title, description, and action slot. |
 | `LoadingSkeleton.jsx` | `LoadingSkeleton` | Animated pulse placeholder card with configurable `rows` (default `3`). |
 | `MetricStrip.jsx` | `MetricStrip` | Responsive 4-column KPI grid supporting `neutral`, `success`, `warning`, `destructive`, and `info` tones and optional click navigation. |
 | `PageHeader.jsx` | `PageHeader` | Consistent page header with display title, muted subtitle, and right-aligned action buttons. |
 | `PrescriptionItemCard.jsx` | `PrescriptionItemCard` | Medicine line-item editor with `DOSAGE_UNITS`, `FREQUENCIES` datalist, catalog autocomplete auto-populating `genericName`, inline field errors, and `showDiff` highlighting (`+ new` / `Edited`). |
-| `PrescriptionQueueCard.jsx` | `PrescriptionQueueCard` | Compact queue row displaying `prescriptionId`, `StatusBadge`, item count, patient/age/diagnosis, doctor/date, and primary/secondary actions. |
+| `PrescriptionQueueCard.jsx` | `PrescriptionQueueCard` | Compact queue row displaying `prescriptionId`, `StatusBadge`, `WindowStatusBadge`, item count, patient/age/diagnosis, doctor/date, and primary/secondary actions. |
+| `PushNotificationCard.jsx` | `PushNotificationCard` | Browser/mobile Web Push subscription card (`Enable`, `Disable`, `Send Test`, and custom `extraAction` slot). |
 | `RestockDialog.jsx` | `RestockDialog` | Modal form wrapping `restockInventoryItem` for adding stock quantity and updating batch number / expiry date. |
 | `StatusBadge.jsx` | `StatusBadge` | Maps 20 domain statuses (`pending`, `matched`, `dispensed`, `cancelled`, `completed`, `flagged`, `confirmed`, `skipped`, `exact`, `generic`, `alternative`, `unmatched`, `critical`, `warning`, `info`, `out_of_stock`, `low_stock`, `healthy`, `resolved`) to semantic `Badge` variants. |
 | `StepProgress.jsx` | `StepProgress` | Multi-step progress indicator showing numbered steps, active ring highlight, and checkmarks for completed steps. |
 | `StockLevelBar.jsx` | `StockLevelBar` | Progress bar visualizing `current` stock relative to `Math.max(reorder * 2, 10)` (red at `0`, amber `<= reorder`, emerald above). |
 | `ValidationSummary.jsx` | `ValidationSummary` | Collapsible `role="alert"` error banner mapping field paths (including `items[i].<field>`) to localized labels with click-to-scroll/focus (`resolveTargetId`). |
+| `WindowStatusBadge.jsx` | `WindowStatusBadge` | Renders 3-day (72h) dispensing window countdown (`open`, `expiring_soon`, `expired`, `dispensed`, `cancelled`). |
 
 ### 5.5 UI Primitives (`src/components/ui/`)
 
