@@ -26,16 +26,15 @@ On first launch against an empty database, the backend (`backend/auth.js`) seeds
 RuralClinic Pharmacy supports two account creation paths: **self-service signup for Patients**, and **Admin provisioning for both Patients and Admin/Pharmacist staff**.
 
 ### Option A — Patient Self-Registration (`Register` Tab)
-Patients can create their own portal account directly from the Login screen (`src/pages/LoginPage.jsx` → `POST /api/auth/register`):
+Patients can create their own portal account directly from the Login screen (`src/pages/LoginPage.jsx` → `POST /api/auth/register`) without manually entering a Patient ID:
 
 1. On the Login page, click the **`Register`** tab.
-2. Fill in the registration form:
-   - **Patient ID** *(required)*: 3–50 characters (`A–Z`, `0–9`, `-`, `_`, automatically converted to uppercase, e.g. `PT-1006`).
+2. Fill in only 3 fields:
    - **Full Name** *(required)*: At least 2 characters.
-   - **Phone Number** *(optional)*: Clinic contact number (can also be used later to sign in).
+   - **Phone Number** *(required)*: 6–25 characters (used to sign in alongside your Patient ID; must be unique).
    - **PIN / Password** *(required)*: Minimum 4 characters.
 3. Click **`Create Patient Account`**.
-4. The backend validates uniqueness (`409` if that `Patient ID` already exists), hashes the password using Node `crypto.scryptSync` with a random 16-byte salt, issues a 7-day Bearer session token, logs an auth activity entry, and signs the patient straight into their **Patient Dashboard**.
+4. The backend automatically generates the next sequential **`Patient ID`** (e.g., `PT-1006`), hashes the password using Node `crypto.scryptSync` with a random 16-byte salt, displays the newly generated Patient ID right on screen after signup, and lets the user continue straight to **Patient Dashboard** (or sign in using that Patient ID / Phone + Password to redirect automatically to their dashboard).
 
 > **Security Note:** Public self-registration creates **Patient** accounts only. Staff/Admin accounts cannot be created through the public `Register` tab.
 

@@ -1,5 +1,5 @@
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { Sessions, Users, newId } from "./db.js";
+import { Prescriptions, Sessions, Users, newId } from "./db.js";
 import { norm, str } from "./validators.js";
 
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -167,22 +167,43 @@ export function requireAdmin(req, res, next) {
   return next();
 }
 
+export async function generateNextPatientId() {
+  const [users, prescriptions] = await Promise.all([
+    Users.all(),
+    Prescriptions.all(),
+  ]);
+  let maxNum = 1005;
+  for (const record of [...users, ...prescriptions]) {
+    const match = String(record?.patientId || "")
+      .toUpperCase()
+      .match(/^PT-(\d+)$/);
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
+    }
+  }
+  let nextNum = maxNum + 1;
+  while (await findUserByIdentifier("patient", `PT-${nextNum}`)) {
+    nextNum += 1;
+  }
+  return `PT-${nextNum}`;
+}
+
 export async function registerPatientAccount({ patientId, name, phone, password }) {
-  const cleanPatientId = str(patientId, 50).toUpperCase();
   const cleanName = str(name, 100);
   const cleanPhone = str(phone, 30);
   const errors = [];
 
-  if (!/^[A-Za-z0-9-_]{3,50}$/.test(cleanPatientId)) {
-    errors.push({
-      field: "patientId",
-      message: "Patient ID must be 3–50 letters, numbers, dashes, or underscores.",
-    });
-  }
   if (cleanName.length < 2) {
     errors.push({
       field: "name",
       message: "Full name must be at least 2 characters.",
+    });
+  }
+  if (!/^[0-9+\-\s()]{6,25}$/.test(cleanPhone)) {
+    errors.push({
+      field: "phone",
+      message: "Valid phone number (6–25 characters) is required.",
     });
   }
   if (String(password ?? "").length < 4) {
@@ -196,9 +217,22 @@ export async function registerPatientAccount({ patientId, name, phone, password 
     return { errors, user: null };
   }
 
-  const existing = await findUserByIdentifier("patient", cleanPatientId);
-  if (existing) {
-    return { conflict: `Patient account ${cleanPatientId} already exists.`, user: null };
+  const existingPhone = await findUserByIdentifier("patient", cleanPhone);
+  if (existingPhone) {
+    return {
+      conflict: `An account with phone number ${cleanPhone} already exists.`,
+      user: null,
+    };
+  }
+
+  let cleanPatientId = str(patientId, 50).toUpperCase();
+  if (cleanPatientId) {
+    const existingId = await findUserByIdentifier("patient", cleanPatientId);
+    if (existingId) {
+      return { conflict: `Patient account ${cleanPatientId} already exists.`, user: null };
+    }
+  } else {
+    cleanPatientId = await generateNextPatientId();
   }
 
   const id = `patient-${cleanPatientId}-${newId().slice(0, 6)}`;

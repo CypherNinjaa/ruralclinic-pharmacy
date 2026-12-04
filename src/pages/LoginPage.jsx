@@ -33,10 +33,10 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
 
-  const [regPatientId, setRegPatientId] = useState("");
   const [regName, setRegName] = useState("");
   const [regPhone, setRegPhone] = useState("");
   const [regPassword, setRegPassword] = useState("");
+  const [registeredAccount, setRegisteredAccount] = useState(null);
 
   const [forgotRole, setForgotRole] = useState("patient");
   const [forgotIdentifier, setForgotIdentifier] = useState("");
@@ -68,14 +68,20 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    setRegisteredAccount(null);
     try {
       const res = await registerPatient({
-        patientId: regPatientId,
         name: regName,
         phone: regPhone,
         password: regPassword,
       });
-      onLoginSuccess(res.data.token, res.data.user);
+      setRegisteredAccount({
+        token: res.data.token,
+        user: res.data.user,
+      });
+      setRegName("");
+      setRegPhone("");
+      setRegPassword("");
     } catch (err) {
       setError(err.message || "Registration failed.");
     } finally {
@@ -87,6 +93,7 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
     setMode(next);
     setError(null);
     setForgotSuccess(null);
+    setRegisteredAccount(null);
   };
 
   const handleForgotSubmit = async (e) => {
@@ -260,7 +267,7 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                   {mode === "admin"
                     ? "Manage dispensing, prescription append, inventory, and stock alerts"
                     : mode === "register"
-                      ? "Create a portal account linked to your clinic Patient ID"
+                      ? "Enter your details — your Patient ID is generated automatically"
                       : mode === "forgot"
                         ? "Send a reset request to your Clinic Admin / Pharmacist to set a new password"
                         : "Enter your Patient ID or phone number and PIN"}
@@ -322,21 +329,57 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                   </div>
                 </form>
               ) : mode === "register" ? (
-                <form onSubmit={handleRegisterSubmit} className="space-y-4">
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="reg-patient-id" required>
-                        Patient ID
-                      </Label>
-                      <Input
-                        id="reg-patient-id"
-                        value={regPatientId}
-                        onChange={(e) => setRegPatientId(e.target.value)}
-                        placeholder="PT-1006"
-                        className="font-mono"
-                        required
-                      />
+                registeredAccount ? (
+                  <div className="space-y-4">
+                    <Alert
+                      variant="success"
+                      title="Account Created"
+                      message={`Welcome, ${registeredAccount.user.name}. Your Patient ID has been generated automatically.`}
+                    />
+                    <div className="rounded-lg border border-border bg-muted/40 p-4 space-y-1.5">
+                      <p className="text-xs text-muted-foreground">
+                        Generated Patient ID
+                      </p>
+                      <p
+                        id="generated-patient-id"
+                        className="font-mono text-2xl font-medium text-primary tabular-nums"
+                      >
+                        {registeredAccount.user.patientId}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Use <span className="font-mono">{registeredAccount.user.patientId}</span> or phone{" "}
+                        <span className="font-mono">{registeredAccount.user.phone}</span> with your password to sign in anytime
+                      </p>
                     </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          setIdentifier(registeredAccount.user.patientId);
+                          setPassword("");
+                          switchMode("patient");
+                        }}
+                      >
+                        Go to Sign In
+                      </Button>
+                      <Button
+                        id="continue-to-dashboard-btn"
+                        type="button"
+                        onClick={() =>
+                          onLoginSuccess(
+                            registeredAccount.token,
+                            registeredAccount.user,
+                          )
+                        }
+                      >
+                        <LogIn className="h-4 w-4" />
+                        Continue to Patient Dashboard
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <form onSubmit={handleRegisterSubmit} className="space-y-4">
                     <div className="space-y-1.5">
                       <Label htmlFor="reg-name" required>
                         Full Name
@@ -349,41 +392,44 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                         required
                       />
                     </div>
-                  </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="reg-phone">Phone Number</Label>
-                      <Input
-                        id="reg-phone"
-                        value={regPhone}
-                        onChange={(e) => setRegPhone(e.target.value)}
-                        placeholder="9800001006"
-                      />
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="reg-phone" required>
+                          Phone Number
+                        </Label>
+                        <Input
+                          id="reg-phone"
+                          value={regPhone}
+                          onChange={(e) => setRegPhone(e.target.value)}
+                          placeholder="9800001006"
+                          required
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="reg-password" required>
+                          PIN / Password (min 4 chars)
+                        </Label>
+                        <Input
+                          id="reg-password"
+                          type="password"
+                          value={regPassword}
+                          onChange={(e) => setRegPassword(e.target.value)}
+                          placeholder="4+ characters"
+                          required
+                        />
+                      </div>
                     </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="reg-password" required>
-                        PIN / Password (min 4 chars)
-                      </Label>
-                      <Input
-                        id="reg-password"
-                        type="password"
-                        value={regPassword}
-                        onChange={(e) => setRegPassword(e.target.value)}
-                        placeholder="4+ characters"
-                        required
-                      />
-                    </div>
-                  </div>
-                  <Button
-                    id="register-submit-btn"
-                    type="submit"
-                    className="w-full"
-                    disabled={busy}
-                  >
-                    <UserPlus className="h-4 w-4" />
-                    {busy ? "Creating Account" : "Create Patient Account"}
-                  </Button>
-                </form>
+                    <Button
+                      id="register-submit-btn"
+                      type="submit"
+                      className="w-full"
+                      disabled={busy}
+                    >
+                      <UserPlus className="h-4 w-4" />
+                      {busy ? "Creating Account" : "Create Patient Account"}
+                    </Button>
+                  </form>
+                )
               ) : (
                 <form onSubmit={handleLoginSubmit} className="space-y-4">
                   <div className="space-y-1.5">
