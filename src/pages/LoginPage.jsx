@@ -179,11 +179,11 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                   disabled={busy}
                   onClick={() => performLogin("patient", "PT-1003", "1234")}
                 >
-                  <span className="inline-flex items-center gap-2">
+                  <span className="inline-flex min-w-0 items-center gap-2">
                     <User className="h-4 w-4 text-muted-foreground" />
-                    Patient Demo (Suresh · PT-1003)
+                    <span className="truncate">Patient Demo (Suresh · PT-1003)</span>
                   </span>
-                  <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                  <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
                     1234
                   </span>
                 </Button>
@@ -194,11 +194,11 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                   disabled={busy}
                   onClick={() => performLogin("patient", "PT-1001", "1234")}
                 >
-                  <span className="inline-flex items-center gap-2">
+                  <span className="inline-flex min-w-0 items-center gap-2">
                     <User className="h-4 w-4 text-muted-foreground" />
-                    Patient History Demo (Ramesh · PT-1001)
+                    <span className="truncate">History Demo (Ramesh · PT-1001)</span>
                   </span>
-                  <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                  <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
                     1234
                   </span>
                 </Button>
