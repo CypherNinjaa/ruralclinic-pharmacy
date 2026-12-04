@@ -586,12 +586,14 @@ export function PatientDashboardPage({ user, onUserUpdated }) {
                               {rx.dispensingRecord.fulfilmentLabel}
                             </span>
                           </p>
-                          <p>
-                            <span className="text-muted-foreground">Pharmacist:</span>{" "}
-                            <span className="font-mono text-foreground">
-                              {rx.dispensingRecord.dispensedBy}
-                            </span>
-                          </p>
+                          {rx.dispensingRecord.dispensedBy && (
+                            <p>
+                              <span className="text-muted-foreground">Pharmacist:</span>{" "}
+                              <span className="font-mono text-foreground">
+                                {rx.dispensingRecord.dispensedBy}
+                              </span>
+                            </p>
+                          )}
                           {(rx.dispensingRecord.itemDecisions || []).map(
                             (d, idx) => (
                               <div

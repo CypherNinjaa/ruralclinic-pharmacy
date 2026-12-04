@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
+  Eye,
   KeyRound,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -13,16 +15,20 @@ import {
 } from "lucide-react";
 import {
   adminResetUserPassword,
+  adminUpdateUserProfile,
   createAdminUser,
   dismissPasswordResetRequest,
+  getAdminUserDetails,
   listAdminUsers,
   listPasswordResetRequests,
 } from "../lib/api.js";
-import { formatDateTime } from "../lib/utils.js";
+import { formatDateTime, formatShortDate } from "../lib/utils.js";
 import { EmptyState } from "../components/shared/EmptyState.jsx";
 import { LoadingSkeleton } from "../components/shared/LoadingSkeleton.jsx";
 import { MetricStrip } from "../components/shared/MetricStrip.jsx";
 import { PageHeader } from "../components/shared/PageHeader.jsx";
+import { StatusBadge } from "../components/shared/StatusBadge.jsx";
+import { WindowStatusBadge } from "../components/shared/WindowStatusBadge.jsx";
 import { Alert } from "../components/ui/alert.jsx";
 import { Badge } from "../components/ui/badge.jsx";
 import { Button } from "../components/ui/button.jsx";
@@ -75,6 +81,20 @@ export function UsersPage({ currentUser }) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [resetError, setResetError] = useState(null);
   const [resetting, setResetting] = useState(false);
+
+  const [detailTarget, setDetailTarget] = useState(null);
+  const [detailData, setDetailData] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState(null);
+  const [editingDetail, setEditingDetail] = useState(false);
+  const [detailForm, setDetailForm] = useState({
+    name: "",
+    phone: "",
+    age: "",
+    gender: "",
+    address: "",
+  });
+  const [savingDetail, setSavingDetail] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -138,6 +158,54 @@ export function UsersPage({ currentUser }) {
     setNewPassword("");
     setConfirmPassword("");
     setResetError(null);
+  };
+
+  const openDetailsModal = async (targetUser) => {
+    setDetailTarget(targetUser);
+    setDetailData(null);
+    setDetailError(null);
+    setEditingDetail(false);
+    setDetailLoading(true);
+    try {
+      const res = await getAdminUserDetails(targetUser._id);
+      setDetailData(res.data);
+      const u = res.data?.user || targetUser;
+      setDetailForm({
+        name: u.name || "",
+        phone: u.phone || "",
+        age: u.age == null ? "" : String(u.age),
+        gender: u.gender || "",
+        address: u.address || "",
+      });
+    } catch (err) {
+      setDetailError(err.message || "Failed to load patient details");
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const handleSaveDetailProfile = async (e) => {
+    e.preventDefault();
+    if (!detailTarget) return;
+    setDetailError(null);
+    setSavingDetail(true);
+    try {
+      const res = await adminUpdateUserProfile(detailTarget._id, {
+        name: detailForm.name,
+        phone: detailForm.phone,
+        age: detailForm.age === "" ? null : Number(detailForm.age),
+        gender: detailForm.gender,
+        address: detailForm.address,
+      });
+      setDetailData((prev) => (prev ? { ...prev, user: res.data } : prev));
+      setEditingDetail(false);
+      setNotice(`Updated profile for ${res.data.name}`);
+      await load();
+    } catch (err) {
+      setDetailError(err.message || "Failed to save patient details");
+    } finally {
+      setSavingDetail(false);
+    }
   };
 
   const handleResetPassword = async (e) => {
@@ -357,7 +425,8 @@ export function UsersPage({ currentUser }) {
                   <TableHead>Role</TableHead>
                   <TableHead>Login ID / Username</TableHead>
                   <TableHead>Phone / Staff ID</TableHead>
-                  <TableHead className="text-right">Access Action</TableHead>
+                  <TableHead>Patient Data</TableHead>
+                  <TableHead className="text-right">Access Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -388,15 +457,49 @@ export function UsersPage({ currentUser }) {
                       <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
                         {u.staffId || u.phone || "—"}
                       </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {u.role === "patient" ? (
+                          <div className="space-y-0.5">
+                            <span className="font-mono text-foreground tabular-nums">
+                              {u.prescriptionCount ?? 0} rx
+                              {(u.openWindowCount ?? 0) > 0
+                                ? ` · ${u.openWindowCount} open`
+                                : ""}
+                            </span>
+                            {(u.age != null || u.address) && (
+                              <p className="truncate max-w-[180px]">
+                                {[
+                                  u.age != null ? `${u.age}y` : null,
+                                  u.address || null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <span>Staff access</span>
+                        )}
+                      </TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => openResetModal(u)}
-                        >
-                          <KeyRound className="h-4 w-4" />
-                          Reset Password
-                        </Button>
+                        <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openDetailsModal(u)}
+                          >
+                            <Eye className="h-4 w-4" />
+                            View Data
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openResetModal(u)}
+                          >
+                            <KeyRound className="h-4 w-4" />
+                            Reset Password
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
@@ -617,6 +720,294 @@ export function UsersPage({ currentUser }) {
             />
           </div>
         </form>
+      </Dialog>
+
+      {/* Admin Patient / User Data Viewer & Editor Dialog */}
+      <Dialog
+        open={Boolean(detailTarget)}
+        onOpenChange={(open) => !open && setDetailTarget(null)}
+        className="max-w-3xl"
+        title={`User & Patient Data — ${detailData?.user?.name || detailTarget?.name || ""}`}
+        description={
+          detailTarget
+            ? `${detailTarget.role === "admin" ? "Admin / Staff" : "Patient"} · ${detailTarget.patientId || detailTarget.username}`
+            : ""
+        }
+        footer={
+          <>
+            {detailTarget && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  const u = detailData?.user || detailTarget;
+                  setDetailTarget(null);
+                  openResetModal(u);
+                }}
+              >
+                <KeyRound className="h-4 w-4" />
+                Reset Password
+              </Button>
+            )}
+            <Button
+              type="button"
+              onClick={() => setDetailTarget(null)}
+            >
+              Close
+            </Button>
+          </>
+        }
+      >
+        {detailLoading ? (
+          <LoadingSkeleton rows={4} />
+        ) : (
+          <div className="space-y-5">
+            {detailError && <Alert variant="destructive" message={detailError} />}
+
+            {detailData?.user && (
+              <div className="rounded-lg border border-border bg-muted/25 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Account & Demographic Details
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setEditingDetail((v) => !v)}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    {editingDetail ? "Cancel Edit" : "Edit Details"}
+                  </Button>
+                </div>
+
+                {editingDetail ? (
+                  <form
+                    onSubmit={handleSaveDetailProfile}
+                    className="space-y-3"
+                  >
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <Label htmlFor="admin-edit-name" required>
+                          Full Name
+                        </Label>
+                        <Input
+                          id="admin-edit-name"
+                          value={detailForm.name}
+                          onChange={(e) =>
+                            setDetailForm((p) => ({ ...p, name: e.target.value }))
+                          }
+                          required
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="admin-edit-phone">Phone</Label>
+                        <Input
+                          id="admin-edit-phone"
+                          value={detailForm.phone}
+                          onChange={(e) =>
+                            setDetailForm((p) => ({
+                              ...p,
+                              phone: e.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="admin-edit-age">Age</Label>
+                        <Input
+                          id="admin-edit-age"
+                          type="number"
+                          min={0}
+                          max={130}
+                          value={detailForm.age}
+                          onChange={(e) =>
+                            setDetailForm((p) => ({ ...p, age: e.target.value }))
+                          }
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="admin-edit-gender">Gender</Label>
+                        <Select
+                          id="admin-edit-gender"
+                          value={detailForm.gender}
+                          onChange={(e) =>
+                            setDetailForm((p) => ({
+                              ...p,
+                              gender: e.target.value,
+                            }))
+                          }
+                        >
+                          <option value="">Prefer not to say</option>
+                          <option value="male">Male</option>
+                          <option value="female">Female</option>
+                          <option value="other">Other</option>
+                        </Select>
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="admin-edit-address">
+                        Village / Address
+                      </Label>
+                      <Input
+                        id="admin-edit-address"
+                        value={detailForm.address}
+                        onChange={(e) =>
+                          setDetailForm((p) => ({
+                            ...p,
+                            address: e.target.value,
+                          }))
+                        }
+                      />
+                    </div>
+                    <div className="flex justify-end">
+                      <Button type="submit" size="sm" disabled={savingDetail}>
+                        {savingDetail ? "Saving" : "Save Details"}
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
+                    <div>
+                      <dt className="text-muted-foreground">Login ID</dt>
+                      <dd className="mt-0.5 font-mono font-medium text-primary">
+                        {detailData.user.patientId || detailData.user.username}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Phone</dt>
+                      <dd className="mt-0.5 font-mono text-foreground">
+                        {detailData.user.phone || "—"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Age / Gender</dt>
+                      <dd className="mt-0.5 text-foreground capitalize">
+                        {detailData.user.age != null
+                          ? `${detailData.user.age} yrs`
+                          : "—"}
+                        {detailData.user.gender
+                          ? ` · ${detailData.user.gender}`
+                          : ""}
+                      </dd>
+                    </div>
+                    <div className="col-span-2">
+                      <dt className="text-muted-foreground">Village / Address</dt>
+                      <dd className="mt-0.5 text-foreground">
+                        {detailData.user.address || "—"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Created</dt>
+                      <dd className="mt-0.5 font-mono text-muted-foreground">
+                        {formatShortDate(detailData.user.createdAt)}
+                      </dd>
+                    </div>
+                  </dl>
+                )}
+              </div>
+            )}
+
+            {detailData?.user?.role === "patient" && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-sm font-medium text-foreground">
+                    Patient Prescription History ({detailData.prescriptions?.length || 0})
+                  </h4>
+                  <div className="flex items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums">
+                    <span>Open: {detailData.stats?.openWindowCount ?? 0}</span>
+                    <span>Dispensed: {detailData.stats?.dispensedCount ?? 0}</span>
+                    <span>Expired: {detailData.stats?.expiredCount ?? 0}</span>
+                  </div>
+                </div>
+
+                {(detailData.prescriptions || []).length === 0 ? (
+                  <p className="rounded-lg border border-border p-4 text-xs text-muted-foreground">
+                    No prescriptions linked to {detailData.user.patientId} yet
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {detailData.prescriptions.map((rx) => (
+                      <div
+                        key={rx.prescriptionId}
+                        className="rounded-lg border border-border bg-card p-3 space-y-2 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono font-medium text-primary">
+                              {rx.prescriptionId}
+                            </span>
+                            <StatusBadge status={rx.status} />
+                            <WindowStatusBadge
+                              windowStatus={rx.windowStatus}
+                              windowRemainingMs={rx.windowRemainingMs}
+                              windowExpiresAt={rx.windowExpiresAt}
+                            />
+                          </div>
+                          <span className="font-mono text-muted-foreground">
+                            {formatShortDate(rx.prescribedAt)}
+                          </span>
+                        </div>
+                        <p className="text-foreground">
+                          {rx.diagnosis || "Consultation"} · {rx.doctorName}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(rx.items || []).map((it, idx) => (
+                            <span
+                              key={idx}
+                              className="inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-2 py-0.5 font-mono"
+                            >
+                              {it.medicineName} {it.dosage}
+                              {it.dosageUnit} × {it.quantity}
+                            </span>
+                          ))}
+                        </div>
+                        {rx.dispensingRecord && (
+                          <p className="text-muted-foreground">
+                            {rx.dispensingRecord.dispensedAt ? (
+                              <>
+                                {rx.dispensingRecord.fulfilmentLabel} by{" "}
+                                <span className="font-mono">
+                                  {rx.dispensingRecord.dispensedBy}
+                                </span>{" "}
+                                on {formatDateTime(rx.dispensingRecord.dispensedAt)}
+                              </>
+                            ) : (
+                              <>
+                                Match status: {rx.dispensingRecord.fulfilmentLabel || "Matched"} (pending collection)
+                              </>
+                            )}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {(detailData?.recentActivities || []).length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-sm font-medium text-foreground">
+                  Recent Account Activity
+                </h4>
+                <ul className="divide-y divide-border rounded-lg border border-border text-xs">
+                  {detailData.recentActivities.map((act) => (
+                    <li
+                      key={act._id}
+                      className="flex items-center justify-between gap-2 px-3 py-2"
+                    >
+                      <span className="text-foreground">{act.title}</span>
+                      <span className="font-mono text-muted-foreground">
+                        {formatDateTime(act.createdAt)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
       </Dialog>
     </div>
   );

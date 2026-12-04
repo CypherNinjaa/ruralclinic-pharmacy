@@ -172,7 +172,7 @@ app.post("/api/auth/register", async (req, res) => {
     return fail(res, 409, conflict);
   }
   if (errors?.length) {
-    return fail(res, 422, "Validation failed.", errors);
+    return fail(res, 422, errors.map((e) => e.message).join(" "), errors);
   }
 
   const session = await createSession(user);
@@ -203,7 +203,12 @@ app.put("/api/auth/profile", requireAuth, async (req, res) => {
   if (result.notFound) return fail(res, 404, "User account not found.");
   if (result.conflict) return fail(res, 409, result.conflict);
   if (result.errors?.length) {
-    return fail(res, 422, "Validation failed.", result.errors);
+    return fail(
+      res,
+      422,
+      result.errors.map((e) => e.message).join(" "),
+      result.errors,
+    );
   }
 
   await logActivity({
@@ -238,7 +243,12 @@ app.put("/api/auth/password", requireAuth, async (req, res) => {
     req.authToken,
   );
   if (result.errors?.length) {
-    return fail(res, 422, "Validation failed.", result.errors);
+    return fail(
+      res,
+      422,
+      result.errors.map((e) => e.message).join(" "),
+      result.errors,
+    );
   }
 
   await logActivity({
@@ -341,7 +351,27 @@ app.get("/api/admin/users", requireAdmin, async (req, res) => {
   const roleFilter = norm(req.query.role);
   const search = norm(req.query.search);
 
-  let users = (await Users.all()).map(sanitizeUser);
+  let [users, prescriptions] = await Promise.all([
+    Users.all(),
+    Prescriptions.all(),
+  ]);
+  users = users.map((raw) => {
+    const u = sanitizeUser(raw);
+    if (u.patientId) {
+      const rxList = prescriptions
+        .filter((p) => norm(p.patientId) === norm(u.patientId))
+        .map(decorateWindow);
+      u.prescriptionCount = rxList.length;
+      u.openWindowCount = rxList.filter(
+        (p) => p.windowStatus === "open" || p.windowStatus === "expiring_soon",
+      ).length;
+    } else {
+      u.prescriptionCount = 0;
+      u.openWindowCount = 0;
+    }
+    return u;
+  });
+
   if (roleFilter && roleFilter !== "all") {
     users = users.filter((u) => norm(u.role) === roleFilter);
   }
@@ -360,6 +390,91 @@ app.get("/api/admin/users", requireAdmin, async (req, res) => {
     return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
   });
   res.json({ success: true, total: users.length, data: users });
+});
+
+app.get("/api/admin/users/:id/details", requireAdmin, async (req, res) => {
+  const userDoc = await Users.get(req.params.id);
+  if (!userDoc) return fail(res, 404, "User account not found.");
+
+  const safeUser = sanitizeUser(userDoc);
+  const [allRx, inventory, records, activities] = await Promise.all([
+    Prescriptions.all(),
+    Inventory.all(),
+    Records.all(),
+    Activities.all(),
+  ]);
+  const recMap = new Map(records.map((r) => [r.prescriptionId, r]));
+
+  const patientPrescriptions = safeUser.patientId
+    ? allRx
+        .filter((p) => norm(p.patientId) === norm(safeUser.patientId))
+        .sort((a, b) =>
+          String(b.prescribedAt || b.createdAt || "").localeCompare(
+            String(a.prescribedAt || a.createdAt || ""),
+          ),
+        )
+        .map((rx) =>
+          enrichPatientPrescription(rx, inventory, recMap.get(rx.prescriptionId)),
+        )
+    : [];
+
+  const stats = {
+    totalPrescriptions: patientPrescriptions.length,
+    openWindowCount: patientPrescriptions.filter(
+      (p) => p.windowStatus === "open" || p.windowStatus === "expiring_soon",
+    ).length,
+    dispensedCount: patientPrescriptions.filter((p) => p.status === "dispensed")
+      .length,
+    expiredCount: patientPrescriptions.filter(
+      (p) => p.windowStatus === "expired",
+    ).length,
+  };
+
+  const recentActivities = activities
+    .filter(
+      (a) =>
+        a.refId === safeUser._id ||
+        (safeUser.patientId && norm(a.refId) === norm(safeUser.patientId)),
+    )
+    .slice(0, 10);
+
+  res.json({
+    success: true,
+    data: {
+      user: safeUser,
+      stats,
+      prescriptions: patientPrescriptions,
+      recentActivities,
+    },
+  });
+});
+
+app.put("/api/admin/users/:id/profile", requireAdmin, async (req, res) => {
+  const result = await updateUserProfile(req.params.id, req.body || {});
+  if (result.notFound) return fail(res, 404, "User account not found.");
+  if (result.conflict) return fail(res, 409, result.conflict);
+  if (result.errors?.length) {
+    return fail(
+      res,
+      422,
+      result.errors.map((e) => e.message).join(" "),
+      result.errors,
+    );
+  }
+
+  await logActivity({
+    type: "auth",
+    title: `Admin updated profile for ${result.user.name}`,
+    details: `${result.user.patientId || result.user.username} · updated by ${req.user.name}`,
+    status: "info",
+    refId: result.user._id,
+  });
+
+  res.json({
+    success: true,
+    message: `Profile updated for ${result.user.name}.`,
+    data: result.user,
+  });
 });
 
 app.post("/api/admin/users", requireAdmin, async (req, res) => {
@@ -390,7 +505,12 @@ app.put("/api/admin/users/:id/password", requireAdmin, async (req, res) => {
   );
   if (result.notFound) return fail(res, 404, "User account not found.");
   if (result.errors?.length) {
-    return fail(res, 422, "Validation failed.", result.errors);
+    return fail(
+      res,
+      422,
+      result.errors.map((e) => e.message).join(" "),
+      result.errors,
+    );
   }
 
   const ts = now();

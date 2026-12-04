@@ -272,7 +272,9 @@ All endpoints are served under `/api`. See [docs/DOCUMENTATION.md](docs/DOCUMENT
 | | `PUT /api/auth/password` | Change password/PIN for signed-in user after verifying current PIN |
 | | `POST /api/auth/logout` | Invalidate the active Bearer session |
 | | `POST /api/auth/forgot-password` | Submit an admin-assisted password reset request for a Patient or Admin account |
-| **Admin Users** | `GET /api/admin/users` | List all user accounts with role & search filters *(Admin)* |
+| **Admin Users** | `GET /api/admin/users` | List all user accounts with role, search filters & prescription counts *(Admin)* |
+| | `GET /api/admin/users/:id/details` | View user profile, demographic info, prescription history & activities *(Admin)* |
+| | `PUT /api/admin/users/:id/profile` | Update any user's demographic/contact profile details *(Admin)* |
 | | `POST /api/admin/users` | Create a new Patient or Admin / Pharmacist account *(Admin)* |
 | | `PUT /api/admin/users/:id/password` | Change/reset password for any user & resolve pending reset requests *(Admin)* |
 | | `GET /api/admin/reset-requests` | List Forgot Password recovery requests *(Admin)* |

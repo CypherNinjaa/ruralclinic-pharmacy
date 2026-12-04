@@ -45,15 +45,24 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [errorDetails, setErrorDetails] = useState([]);
+  const [fieldErrors, setFieldErrors] = useState({});
+
+  const clearErrors = () => {
+    setError(null);
+    setErrorDetails([]);
+    setFieldErrors({});
+  };
 
   const performLogin = async (role, id, pass) => {
     setBusy(true);
-    setError(null);
+    clearErrors();
     try {
       const res = await loginUser({ role, identifier: id, password: pass });
       onLoginSuccess(res.data.token, res.data.user);
     } catch (err) {
-      setError(err.message || "Login failed.");
+      setError(err.message || "Invalid login credentials.");
+      setErrorDetails(err.errors || []);
     } finally {
       setBusy(false);
     }
@@ -66,13 +75,45 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
 
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
-    setBusy(true);
-    setError(null);
+    clearErrors();
     setRegisteredAccount(null);
+
+    const localErrors = [];
+    if (regName.trim().length < 2) {
+      localErrors.push({
+        field: "name",
+        message: "Full name must be at least 2 characters.",
+      });
+    }
+    if (!/^[0-9+\-\s()]{6,25}$/.test(regPhone.trim())) {
+      localErrors.push({
+        field: "phone",
+        message: "Valid phone number (6–25 digits) is required.",
+      });
+    }
+    if (String(regPassword).length < 4) {
+      localErrors.push({
+        field: "password",
+        message: "PIN / Password must be at least 4 characters.",
+      });
+    }
+
+    if (localErrors.length > 0) {
+      const map = {};
+      localErrors.forEach((it) => {
+        map[it.field] = it.message;
+      });
+      setFieldErrors(map);
+      setErrorDetails(localErrors);
+      setError(localErrors.map((it) => it.message).join(" "));
+      return;
+    }
+
+    setBusy(true);
     try {
       const res = await registerPatient({
-        name: regName,
-        phone: regPhone,
+        name: regName.trim(),
+        phone: regPhone.trim(),
         password: regPassword,
       });
       setRegisteredAccount({
@@ -83,7 +124,18 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
       setRegPhone("");
       setRegPassword("");
     } catch (err) {
-      setError(err.message || "Registration failed.");
+      const serverErrs = err.errors || [];
+      const map = {};
+      serverErrs.forEach((it) => {
+        if (it.field) map[it.field] = it.message;
+      });
+      setFieldErrors(map);
+      setErrorDetails(serverErrs);
+      setError(
+        serverErrs.length > 0
+          ? serverErrs.map((it) => it.message).join(" ")
+          : err.message || "Could not create account. Please check your details.",
+      );
     } finally {
       setBusy(false);
     }
@@ -91,7 +143,7 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
 
   const switchMode = (next) => {
     setMode(next);
-    setError(null);
+    clearErrors();
     setForgotSuccess(null);
     setRegisteredAccount(null);
   };
@@ -99,7 +151,7 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
   const handleForgotSubmit = async (e) => {
     e.preventDefault();
     setBusy(true);
-    setError(null);
+    clearErrors();
     setForgotSuccess(null);
     try {
       const res = await requestPasswordReset({
@@ -276,7 +328,13 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
             </CardHeader>
 
             <CardContent className="pt-5 space-y-4">
-              {error && <Alert variant="destructive" message={error} />}
+              {error && (
+                <Alert
+                  variant="destructive"
+                  message={error}
+                  errors={errorDetails}
+                />
+              )}
               {forgotSuccess && (
                 <Alert
                   variant="success"
@@ -379,7 +437,11 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                     </div>
                   </div>
                 ) : (
-                  <form onSubmit={handleRegisterSubmit} className="space-y-4">
+                  <form
+                    onSubmit={handleRegisterSubmit}
+                    className="space-y-4"
+                    noValidate
+                  >
                     <div className="space-y-1.5">
                       <Label htmlFor="reg-name" required>
                         Full Name
@@ -387,10 +449,19 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                       <Input
                         id="reg-name"
                         value={regName}
-                        onChange={(e) => setRegName(e.target.value)}
+                        error={Boolean(fieldErrors.name)}
+                        onChange={(e) => {
+                          setRegName(e.target.value);
+                          setFieldErrors((p) => ({ ...p, name: undefined }));
+                        }}
                         placeholder="Patient full name"
                         required
                       />
+                      {fieldErrors.name && (
+                        <p className="text-xs text-destructive">
+                          {fieldErrors.name}
+                        </p>
+                      )}
                     </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
@@ -400,10 +471,19 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                         <Input
                           id="reg-phone"
                           value={regPhone}
-                          onChange={(e) => setRegPhone(e.target.value)}
+                          error={Boolean(fieldErrors.phone)}
+                          onChange={(e) => {
+                            setRegPhone(e.target.value);
+                            setFieldErrors((p) => ({ ...p, phone: undefined }));
+                          }}
                           placeholder="9800001006"
                           required
                         />
+                        {fieldErrors.phone && (
+                          <p className="text-xs text-destructive">
+                            {fieldErrors.phone}
+                          </p>
+                        )}
                       </div>
                       <div className="space-y-1.5">
                         <Label htmlFor="reg-password" required>
@@ -413,10 +493,22 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                           id="reg-password"
                           type="password"
                           value={regPassword}
-                          onChange={(e) => setRegPassword(e.target.value)}
+                          error={Boolean(fieldErrors.password)}
+                          onChange={(e) => {
+                            setRegPassword(e.target.value);
+                            setFieldErrors((p) => ({
+                              ...p,
+                              password: undefined,
+                            }));
+                          }}
                           placeholder="4+ characters"
                           required
                         />
+                        {fieldErrors.password && (
+                          <p className="text-xs text-destructive">
+                            {fieldErrors.password}
+                          </p>
+                        )}
                       </div>
                     </div>
                     <Button

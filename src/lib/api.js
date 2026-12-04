@@ -103,6 +103,15 @@ export const adminResetUserPassword = (userId, newPassword) =>
     body: JSON.stringify({ newPassword }),
   });
 
+export const getAdminUserDetails = (userId) =>
+  request(`/admin/users/${encodeURIComponent(userId)}/details`);
+
+export const adminUpdateUserProfile = (userId, payload) =>
+  request(`/admin/users/${encodeURIComponent(userId)}/profile`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+
 export const listPasswordResetRequests = () => request("/admin/reset-requests");
 
 export const dismissPasswordResetRequest = (id) =>
