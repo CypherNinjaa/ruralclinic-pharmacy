@@ -2,12 +2,17 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Cross,
+  KeyRound,
   LogIn,
   ShieldCheck,
   User,
   UserPlus,
 } from "lucide-react";
-import { loginUser, registerPatient } from "../lib/api.js";
+import {
+  loginUser,
+  registerPatient,
+  requestPasswordReset,
+} from "../lib/api.js";
 import { LanguageSwitcher } from "../components/layout/AppShell.jsx";
 import { Alert } from "../components/ui/alert.jsx";
 import { Badge } from "../components/ui/badge.jsx";
@@ -33,6 +38,11 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
   const [regName, setRegName] = useState("");
   const [regPhone, setRegPhone] = useState("");
   const [regPassword, setRegPassword] = useState("");
+
+  const [forgotRole, setForgotRole] = useState("patient");
+  const [forgotIdentifier, setForgotIdentifier] = useState("");
+  const [forgotNote, setForgotNote] = useState("");
+  const [forgotSuccess, setForgotSuccess] = useState(null);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -77,6 +87,30 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
   const switchMode = (next) => {
     setMode(next);
     setError(null);
+    setForgotSuccess(null);
+  };
+
+  const handleForgotSubmit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setForgotSuccess(null);
+    try {
+      const res = await requestPasswordReset({
+        role: forgotRole,
+        identifier: forgotIdentifier,
+        note: forgotNote,
+      });
+      setForgotSuccess(
+        res.message ||
+          "Password reset request sent to Clinic Admin. Contact the on-duty pharmacist/admin to get your new password.",
+      );
+      setForgotNote("");
+    } catch (err) {
+      setError(err.message || "Could not submit reset request.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -221,22 +255,76 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                     ? "Admin & Pharmacist Sign In"
                     : mode === "register"
                       ? "New Patient Registration"
-                      : "Patient Portal Sign In"}
+                      : mode === "forgot"
+                        ? "Password Recovery (Admin Reset)"
+                        : "Patient Portal Sign In"}
                 </CardTitle>
                 <CardDescription>
                   {mode === "admin"
                     ? "Access full workbench, prescription append, dispensing, inventory & stock alerts."
                     : mode === "register"
                       ? "Create a portal account linked to your clinic Patient ID."
-                      : "Enter your Patient ID (e.g. PT-1003) or phone number and PIN."}
+                      : mode === "forgot"
+                        ? "Submit a reset request to your Clinic Admin / Pharmacist, who will set a new password in Users & Access."
+                        : "Enter your Patient ID (e.g. PT-1003) or phone number and PIN."}
                 </CardDescription>
               </div>
             </CardHeader>
 
             <CardContent className="pt-5 space-y-4">
               {error && <Alert variant="destructive" message={error} />}
+              {forgotSuccess && (
+                <Alert
+                  variant="success"
+                  title="Reset Request Submitted"
+                  message={forgotSuccess}
+                />
+              )}
 
-              {mode === "register" ? (
+              {mode === "forgot" ? (
+                <form onSubmit={handleForgotSubmit} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="forgot-identifier" required>
+                      Patient ID, Phone, or Admin Username
+                    </Label>
+                    <Input
+                      id="forgot-identifier"
+                      value={forgotIdentifier}
+                      onChange={(e) => setForgotIdentifier(e.target.value)}
+                      placeholder="e.g. PT-1003 or admin"
+                      className="font-mono"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="forgot-note">Note for Clinic Admin (optional)</Label>
+                    <Input
+                      id="forgot-note"
+                      value={forgotNote}
+                      onChange={(e) => setForgotNote(e.target.value)}
+                      placeholder="e.g. Forgot my PIN, waiting at counter"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => switchMode(forgotRole)}
+                      disabled={busy}
+                    >
+                      Back to Sign In
+                    </Button>
+                    <Button
+                      id="forgot-submit-btn"
+                      type="submit"
+                      disabled={busy}
+                    >
+                      <KeyRound className="h-4 w-4" />
+                      {busy ? "Sending Request…" : "Request Admin Password Reset"}
+                    </Button>
+                  </div>
+                </form>
+              ) : mode === "register" ? (
                 <form onSubmit={handleRegisterSubmit} className="space-y-4">
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
@@ -319,9 +407,23 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="login-password" required>
-                      {mode === "admin" ? "Password" : "PIN / Password"}
-                    </Label>
+                    <div className="flex items-center justify-between gap-2">
+                      <Label htmlFor="login-password" required>
+                        {mode === "admin" ? "Password" : "PIN / Password"}
+                      </Label>
+                      <button
+                        id="forgot-password-link"
+                        type="button"
+                        onClick={() => {
+                          setForgotRole(mode === "admin" ? "admin" : "patient");
+                          setForgotIdentifier(identifier);
+                          switchMode("forgot");
+                        }}
+                        className="text-xs font-medium text-primary hover:underline cursor-pointer"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
                     <Input
                       id="login-password"
                       type="password"

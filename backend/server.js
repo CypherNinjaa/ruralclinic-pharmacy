@@ -10,6 +10,7 @@ import {
   Alerts,
   Activities,
   Users,
+  ResetRequests,
 } from "./db.js";
 import {
   norm,
@@ -21,6 +22,7 @@ import {
 import {
   attachAuth,
   createSession,
+  createUserByAdmin,
   findUserByIdentifier,
   registerPatientAccount,
   requireAdmin,
@@ -28,6 +30,7 @@ import {
   revokeSession,
   sanitizeUser,
   seedUsers,
+  updateUserPassword,
   verifyPassword,
 } from "./auth.js";
 import {
@@ -197,6 +200,191 @@ app.get("/api/auth/me", requireAuth, (req, res) => {
 app.post("/api/auth/logout", requireAuth, async (req, res) => {
   await revokeSession(req.authToken);
   res.json({ success: true, message: "Logged out." });
+});
+
+app.post("/api/auth/forgot-password", async (req, res) => {
+  const role = norm(req.body?.role);
+  const identifier = str(req.body?.identifier || req.body?.username, 100);
+  const note = str(req.body?.note, 300);
+
+  if (!identifier) {
+    return fail(res, 422, "Patient ID, username, or phone number is required.");
+  }
+
+  const matchedUser =
+    (role && ["admin", "patient"].includes(role)
+      ? await findUserByIdentifier(role, identifier)
+      : null) || (await findUserByIdentifier(null, identifier));
+
+  if (!matchedUser) {
+    return fail(
+      res,
+      404,
+      "No matching account was found. Please check your ID/username or ask the Clinic Admin to create/reset your account.",
+    );
+  }
+
+  const ts = now();
+  const id = newId();
+  const existingOpen = (await ResetRequests.all()).find(
+    (r) => r.userId === matchedUser._id && r.status === "pending",
+  );
+  const reqDoc = existingOpen
+    ? await ResetRequests.save(existingOpen._id, {
+        ...existingOpen,
+        note: note || existingOpen.note,
+        updatedAt: ts,
+      })
+    : await ResetRequests.save(id, {
+        _id: id,
+        userId: matchedUser._id,
+        userRole: matchedUser.role,
+        userName: matchedUser.name,
+        identifier: matchedUser.patientId || matchedUser.username,
+        phone: matchedUser.phone || "",
+        note,
+        status: "pending",
+        createdAt: ts,
+        updatedAt: ts,
+      });
+
+  await logActivity({
+    type: "auth",
+    title: `Password reset requested for ${matchedUser.name}`,
+    details: `${matchedUser.patientId || matchedUser.username}${note ? ` · ${note}` : ""}`,
+    status: "warning",
+    refId: matchedUser._id,
+  });
+
+  await sendPushNotification({
+    targetRole: "admin",
+    title: `Password Reset Request: ${matchedUser.name}`,
+    body: `${matchedUser.patientId || matchedUser.username} requested an admin password reset.`,
+    tag: `pw-reset-${matchedUser._id}`,
+    url: "/",
+  }).catch(() => {});
+
+  res.status(201).json({
+    success: true,
+    message:
+      "Password reset request submitted to the Clinic Admin. Contact your on-duty pharmacist/admin to receive your new password.",
+    data: {
+      requestId: reqDoc._id,
+      userName: matchedUser.name,
+      identifier: matchedUser.patientId || matchedUser.username,
+      status: reqDoc.status,
+    },
+  });
+});
+
+// ---------- Admin User Management & Password Reset ----------
+app.get("/api/admin/users", requireAdmin, async (req, res) => {
+  const roleFilter = norm(req.query.role);
+  const search = norm(req.query.search);
+
+  let users = (await Users.all()).map(sanitizeUser);
+  if (roleFilter && roleFilter !== "all") {
+    users = users.filter((u) => norm(u.role) === roleFilter);
+  }
+  if (search) {
+    users = users.filter(
+      (u) =>
+        norm(u.name).includes(search) ||
+        norm(u.patientId).includes(search) ||
+        norm(u.username).includes(search) ||
+        norm(u.staffId).includes(search) ||
+        norm(u.phone).includes(search),
+    );
+  }
+  users.sort((a, b) => {
+    if (a.role !== b.role) return a.role === "admin" ? -1 : 1;
+    return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+  });
+  res.json({ success: true, total: users.length, data: users });
+});
+
+app.post("/api/admin/users", requireAdmin, async (req, res) => {
+  const { errors, conflict, user } = await createUserByAdmin(req.body || {});
+  if (conflict) return fail(res, 409, conflict);
+  if (errors?.length) return fail(res, 422, "Validation failed.", errors);
+
+  await logActivity({
+    type: "auth",
+    title: `Admin created ${user.role} account (${user.patientId || user.username})`,
+    details: `${user.name} · created by ${req.user.name}`,
+    status: "info",
+    refId: user._id,
+  });
+
+  res.status(201).json({
+    success: true,
+    message: `${user.role === "admin" ? "Admin" : "Patient"} account created.`,
+    data: user,
+  });
+});
+
+app.put("/api/admin/users/:id/password", requireAdmin, async (req, res) => {
+  const result = await updateUserPassword(
+    req.params.id,
+    req.body?.newPassword,
+    req.authToken,
+  );
+  if (result.notFound) return fail(res, 404, "User account not found.");
+  if (result.errors?.length) {
+    return fail(res, 422, "Validation failed.", result.errors);
+  }
+
+  const ts = now();
+  const pendingReqs = (await ResetRequests.all()).filter(
+    (r) => r.userId === result.user._id && r.status === "pending",
+  );
+  await Promise.all(
+    pendingReqs.map((r) =>
+      ResetRequests.save(r._id, {
+        ...r,
+        status: "resolved",
+        resolvedBy: req.user.name,
+        resolvedAt: ts,
+        updatedAt: ts,
+      }),
+    ),
+  );
+
+  await logActivity({
+    type: "auth",
+    title: `Admin reset password for ${result.user.name}`,
+    details: `${result.user.patientId || result.user.username} · updated by ${req.user.name}`,
+    status: "success",
+    refId: result.user._id,
+  });
+
+  res.json({
+    success: true,
+    message: `Password updated for ${result.user.name}.`,
+    data: result.user,
+  });
+});
+
+app.get("/api/admin/reset-requests", requireAdmin, async (req, res) => {
+  const list = (await ResetRequests.all()).sort((a, b) => {
+    if (a.status !== b.status) return a.status === "pending" ? -1 : 1;
+    return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+  });
+  res.json({ success: true, total: list.length, data: list });
+});
+
+app.put("/api/admin/reset-requests/:id/dismiss", requireAdmin, async (req, res) => {
+  const existing = await ResetRequests.get(req.params.id);
+  if (!existing) return fail(res, 404, "Reset request not found.");
+  const ts = now();
+  const saved = await ResetRequests.save(existing._id, {
+    ...existing,
+    status: "dismissed",
+    resolvedBy: req.user.name,
+    resolvedAt: ts,
+    updatedAt: ts,
+  });
+  res.json({ success: true, data: saved });
 });
 
 // ---------- Web Push Notification Routes ----------

@@ -218,3 +218,131 @@ export async function registerPatientAccount({ patientId, name, phone, password 
 
   return { errors: [], user: sanitizeUser(user) };
 }
+
+export async function createUserByAdmin({
+  role,
+  username,
+  patientId,
+  staffId,
+  name,
+  phone,
+  password,
+}) {
+  const cleanRole = norm(role);
+  const cleanName = str(name, 100);
+  const cleanPhone = str(phone, 30);
+  const cleanPassword = String(password ?? "");
+  const errors = [];
+
+  if (!["patient", "admin"].includes(cleanRole)) {
+    errors.push({ field: "role", message: "Role must be patient or admin." });
+  }
+  if (cleanName.length < 2) {
+    errors.push({
+      field: "name",
+      message: "Full name must be at least 2 characters.",
+    });
+  }
+  if (cleanPassword.length < 4) {
+    errors.push({
+      field: "password",
+      message: "Password / PIN must be at least 4 characters.",
+    });
+  }
+
+  let cleanPatientId = null;
+  let cleanUsername = "";
+  let cleanStaffId = null;
+
+  if (cleanRole === "patient") {
+    cleanPatientId = str(patientId || username, 50).toUpperCase();
+    if (!/^[A-Za-z0-9-_]{3,50}$/.test(cleanPatientId)) {
+      errors.push({
+        field: "patientId",
+        message: "Patient ID must be 3–50 letters, numbers, dashes, or underscores.",
+      });
+    }
+    cleanUsername = cleanPatientId.toLowerCase();
+  } else if (cleanRole === "admin") {
+    cleanUsername = str(username, 50).toLowerCase();
+    cleanStaffId = str(staffId, 40).toUpperCase() || null;
+    if (!/^[a-z0-9-_.]{3,50}$/.test(cleanUsername)) {
+      errors.push({
+        field: "username",
+        message: "Username must be 3–50 lowercase letters, numbers, dots, dashes, or underscores.",
+      });
+    }
+  }
+
+  if (errors.length > 0) {
+    return { errors, user: null };
+  }
+
+  const allUsers = await Users.all();
+  const conflictUser = allUsers.find((u) => {
+    if (cleanPatientId && norm(u.patientId) === norm(cleanPatientId)) return true;
+    if (cleanUsername && norm(u.username) === norm(cleanUsername)) return true;
+    if (cleanStaffId && norm(u.staffId) === norm(cleanStaffId)) return true;
+    return false;
+  });
+  if (conflictUser) {
+    return {
+      conflict: "An account with this ID or username already exists.",
+      user: null,
+    };
+  }
+
+  const ts = new Date().toISOString();
+  const id =
+    cleanRole === "admin"
+      ? `admin-${cleanUsername}-${newId().slice(0, 6)}`
+      : `patient-${cleanPatientId}-${newId().slice(0, 6)}`;
+
+  const saved = await Users.save(id, {
+    _id: id,
+    role: cleanRole,
+    username: cleanUsername,
+    name: cleanName,
+    patientId: cleanPatientId,
+    staffId: cleanStaffId,
+    phone: cleanPhone,
+    passwordHash: hashPassword(cleanPassword),
+    createdAt: ts,
+    updatedAt: ts,
+  });
+
+  return { errors: [], user: sanitizeUser(saved) };
+}
+
+export async function updateUserPassword(userId, newPassword, exceptToken = null) {
+  const existing = await Users.get(userId);
+  if (!existing) {
+    return { notFound: true };
+  }
+  const cleanPass = String(newPassword ?? "");
+  if (cleanPass.length < 4) {
+    return {
+      errors: [
+        {
+          field: "newPassword",
+          message: "New password / PIN must be at least 4 characters.",
+        },
+      ],
+    };
+  }
+
+  const updated = await Users.save(existing._id, {
+    ...existing,
+    passwordHash: hashPassword(cleanPass),
+    updatedAt: new Date().toISOString(),
+  });
+
+  const allSessions = await Sessions.all();
+  await Promise.all(
+    allSessions
+      .filter((s) => s.userId === existing._id && s._id !== exceptToken)
+      .map((s) => Sessions.remove(s._id)),
+  );
+
+  return { user: sanitizeUser(updated), errors: [] };
+}

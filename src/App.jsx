@@ -20,6 +20,7 @@ import { NewPrescriptionPage } from "./pages/NewPrescriptionPage.jsx";
 import { OverviewPage } from "./pages/OverviewPage.jsx";
 import { PatientDashboardPage } from "./pages/PatientDashboardPage.jsx";
 import { PatientHistoryPage } from "./pages/PatientHistoryPage.jsx";
+import { UsersPage } from "./pages/UsersPage.jsx";
 
 export function App() {
   const [user, setUser] = useState(() => getStoredUser());
@@ -179,6 +180,7 @@ export function App() {
           {activeTab === "alerts" && (
             <AlertsPage onAlertsChanged={() => refreshMeta(user)} />
           )}
+          {activeTab === "users" && <UsersPage currentUser={user} />}
         </>
       )}
     </AppShell>

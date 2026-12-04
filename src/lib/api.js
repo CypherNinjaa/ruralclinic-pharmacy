@@ -64,6 +64,40 @@ export const getCurrentUser = () => request("/auth/me");
 export const logoutUser = () =>
   request("/auth/logout", { method: "POST" }).catch(() => {});
 
+export const requestPasswordReset = (payload) =>
+  request("/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+// Admin User & Password Management
+export const listAdminUsers = ({ role, search } = {}) => {
+  const q = new URLSearchParams();
+  if (role && role !== "all") q.set("role", role);
+  if (search) q.set("search", search);
+  const qs = q.toString();
+  return request(`/admin/users${qs ? `?${qs}` : ""}`);
+};
+
+export const createAdminUser = (payload) =>
+  request("/admin/users", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export const adminResetUserPassword = (userId, newPassword) =>
+  request(`/admin/users/${encodeURIComponent(userId)}/password`, {
+    method: "PUT",
+    body: JSON.stringify({ newPassword }),
+  });
+
+export const listPasswordResetRequests = () => request("/admin/reset-requests");
+
+export const dismissPasswordResetRequest = (id) =>
+  request(`/admin/reset-requests/${encodeURIComponent(id)}/dismiss`, {
+    method: "PUT",
+  });
+
 // Patient Portal
 export const getPatientDashboard = (patientId) =>
   request(

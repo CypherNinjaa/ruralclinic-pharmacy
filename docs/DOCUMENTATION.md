@@ -59,7 +59,7 @@ Implemented in `backend/db.js`, the persistence layer provides an identical asyn
 
 ### Collections & Storage Pattern
 
-`COLLECTIONS = ["prescriptions", "records", "inventory", "alerts", "activities", "users", "sessions", "push_subscriptions", "settings"]`
+`COLLECTIONS = ["prescriptions", "records", "inventory", "alerts", "activities", "users", "sessions", "push_subscriptions", "settings", "reset_requests"]`
 
 - **Upsert Pattern with String `_id`**: Every document uses an explicit string `_id` passed to `save(id, doc)`, which injects `{ ...doc, _id: String(id) }`.
   - **MongoDB**: Calls `collection.replaceOne({ _id: key }, payload, { upsert: true })`.
@@ -81,6 +81,7 @@ Implemented in `backend/db.js`, the persistence layer provides an identical asyn
 | `sessions` | `token` | `userId`, `role`, `patientId`, `createdAt`, `expiresAt` | `{ expiresAt: 1 }` |
 | `push_subscriptions` | `sha256(endpoint)` | `endpoint`, `keys`, `userId`, `role`, `patientId`, `deviceLabel`, `createdAt` | `{ role: 1 }` |
 | `settings` | key string | e.g., `"vapid_keys"` (`publicKey`, `privateKey`, `createdAt`) | `_id` (primary) |
+| `reset_requests` | `newId()` | `userId`, `userRole`, `userName`, `identifier`, `phone`, `note`, `status` (`"pending" \| "resolved" \| "dismissed"`), `resolvedBy`, `createdAt`, `updatedAt` | `{ status: 1, createdAt: -1 }` |
 
 ---
 
@@ -483,13 +484,14 @@ Defined in `backend/server.js`:
 ### 5.1 Application Shell & Routing (`src/main.jsx`, `src/App.jsx`)
 
 - `src/main.jsx` initializes `i18n`, restores persisted accessibility body classes (`large-text-mode`, `high-contrast-mode`), and mounts `<App />`.
-- `src/App.jsx` manages authentication state (`token`, `user`, `clinic-auth-expired` listener, `LoginPage`), role-based navigation (`admin`: `"overview" | "new" | "edit" | "dispense" | "inventory" | "history" | "alerts"`; `patient`: `"patient_dashboard" | "patient_history"`), cross-tab prescription handoff (`selectedRxId`), live unresolved `alertCount`, and `dbInfo` from `GET /api/health`.
+- `src/App.jsx` manages authentication state (`token`, `user`, `clinic-auth-expired` listener, `LoginPage`), role-based navigation (`admin`: `"overview" | "new" | "edit" | "dispense" | "inventory" | "history" | "alerts" | "users"`; `patient`: `"patient-dashboard" | "patient-history"`), cross-tab prescription handoff (`selectedRxId`), live unresolved `alertCount`, and `dbInfo` from `GET /api/health`.
 
 ### 5.2 Pages (`src/pages/`)
 
 | File | Export | Responsibilities |
 |---|---|---|
-| `LoginPage.jsx` | `LoginPage` | Tabbed authentication (`Patient Login`, `Admin Login`, `Register`) plus one-click demo quick-login access (`PT-1003`, `PT-1001`, `admin`). |
+| `LoginPage.jsx` | `LoginPage` | Tabbed authentication (`Patient Login`, `Admin Login`, `Register`, and `Forgot Password?` reset request) plus one-click demo quick-login access (`PT-1003`, `PT-1001`, `admin`). |
+| `UsersPage.jsx` | `UsersPage` | Admin-only `Users & Access` management: create Patient or Admin/Staff users, view/resolve pending Forgot Password requests, and reset any user's password. |
 | `PatientDashboardPage.jsx` | `PatientDashboardPage` | Patient KPIs, active prescriptions with `WindowStatusBadge`, live medicine stock badges (`In Stock`, `Low Stock`, `Out of Stock`), and `PushNotificationCard`. |
 | `PatientHistoryPage.jsx` | `PatientHistoryPage` | Searchable and status-filtered (`All History`, `3-Day Window Open`, `Dispensed`, `Expired`) expandable prescription timeline for the signed-in patient. |
 | `OverviewPage.jsx` | `OverviewPage` | 4-card KPI `MetricStrip`, ready-to-dispense queue with `Append` modal & 3-day window badges, recent clinic activity feed, low/out-of-stock watchlist with inline `RestockDialog`, clinic hero card. |

@@ -14,6 +14,7 @@ import {
   Settings2,
   ShieldCheck,
   User,
+  UserCog,
 } from "lucide-react";
 import { cn } from "../../lib/utils.js";
 import { Badge } from "../ui/badge.jsx";
@@ -91,6 +92,7 @@ export function AppShell({
           icon: BellRing,
           badge: alertCount > 0 ? alertCount : null,
         },
+        { id: "users", label: "Users & Access", icon: UserCog },
       ]
     : [
         { id: "patient-dashboard", label: "My Dashboard", icon: LayoutDashboard },

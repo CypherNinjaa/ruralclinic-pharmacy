@@ -8,7 +8,7 @@ A clinical prescription dispensing, inventory safety, and stock-alert portal bui
 
 ## Core Capabilities
 
-- **Role-Based Authentication & Portals**: Dedicated login & registration (`LoginPage`) supporting **Admin / Pharmacist** staff (`admin` / `admin123`) and **Patient** self-service accounts (`PT-1001`–`PT-1005` / `1234`) backed by scrypt password hashing and Bearer sessions (`backend/auth.js`).
+- **Role-Based Authentication & Admin User Management**: Dedicated login, self-registration (`Register`), and `"Forgot Password?"` recovery requests (`LoginPage`) supporting **Admin / Pharmacist** staff (`admin` / `admin123`) and **Patient** accounts (`PT-1001`–`PT-1005` / `1234`) backed by scrypt hashing and Bearer sessions (`backend/auth.js`). Admins can create new Patient or Admin accounts and reset/change any user's password in `UsersPage`.
 - **Patient Dashboard & History**: Patients view their active prescriptions, 3-day open window countdowns, live clinic medicine availability (`In Stock`, `Low Stock`, `Out of Stock`) in `PatientDashboardPage`, and searchable/filterable prescription timelines in `PatientHistoryPage`.
 - **Prescription Management & Append**: Multi-step prescription creation (`NewPrescriptionPage`), diff-tracking editing (`EditPrescriptionPage`), and an **Append Medicines** workflow (`POST /api/prescriptions/:id/append`, `AppendPrescriptionDialog`) to add follow-up medicines to existing non-dispensed prescriptions without overwriting history.
 - **3-Day (72-Hour) Dispensing Window**: Prescriptions include an enforced 72-hour active window (`WindowStatusBadge`), automatic `422` protection against expired matching/dispensing, and an Admin **Reopen 3-Day Window** action (`POST /api/prescriptions/:id/reopen-window`).
@@ -248,7 +248,8 @@ ruralclinic-pharmacy/
         ├── NewPrescriptionPage.jsx
         ├── OverviewPage.jsx
         ├── PatientDashboardPage.jsx
-        └── PatientHistoryPage.jsx
+        ├── PatientHistoryPage.jsx
+        └── UsersPage.jsx
 ```
 
 ---
@@ -265,6 +266,12 @@ All endpoints are served under `/api`. See [docs/DOCUMENTATION.md](docs/DOCUMENT
 | | `POST /api/auth/register` | Register a new Patient self-service account |
 | | `GET /api/auth/me` | Return current authenticated user profile |
 | | `POST /api/auth/logout` | Invalidate the active Bearer session |
+| | `POST /api/auth/forgot-password` | Submit an admin-assisted password reset request for a Patient or Admin account |
+| **Admin Users** | `GET /api/admin/users` | List all user accounts with role & search filters *(Admin)* |
+| | `POST /api/admin/users` | Create a new Patient or Admin / Pharmacist account *(Admin)* |
+| | `PUT /api/admin/users/:id/password` | Change/reset password for any user & resolve pending reset requests *(Admin)* |
+| | `GET /api/admin/reset-requests` | List Forgot Password recovery requests *(Admin)* |
+| | `PUT /api/admin/reset-requests/:id/dismiss` | Dismiss a pending password reset request *(Admin)* |
 | **Patient Portal** | `GET /api/patient/dashboard` | Patient summary KPIs, 3-day window statuses, and live stock availability |
 | | `GET /api/patient/history` | Filterable/searchable prescription & dispensing history for the signed-in patient |
 | **Web Push** | `GET /api/push/vapid-public-key` | Return VAPID public key for browser/mobile `PushManager` subscription |

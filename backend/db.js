@@ -15,6 +15,7 @@ const COLLECTIONS = [
   "sessions",
   "push_subscriptions",
   "settings",
+  "reset_requests",
 ];
 
 const DEFAULT_DB_FILE =
@@ -73,6 +74,7 @@ export async function initDb() {
           db.collection("users").createIndex({ patientId: 1 }),
           db.collection("sessions").createIndex({ expiresAt: 1 }),
           db.collection("push_subscriptions").createIndex({ role: 1 }),
+          db.collection("reset_requests").createIndex({ status: 1, createdAt: -1 }),
         ]);
 
         console.log(`Connected to MongoDB: ${dbTarget}`);
@@ -215,4 +217,5 @@ export const Users = collection("users");
 export const Sessions = collection("sessions");
 export const PushSubscriptions = collection("push_subscriptions");
 export const Settings = collection("settings");
+export const ResetRequests = collection("reset_requests");
 export const newId = () => randomUUID().replace(/-/g, "").slice(0, 24);
