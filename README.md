@@ -2,6 +2,8 @@
 
 A clinical prescription dispensing, inventory safety, and stock-alert portal built for rural clinics. It pairs a **React 19 + Vite 7 + Tailwind CSS v4** frontend with an **Express 5** REST API backed by a **dual-driver store** (MongoDB primary with automatic `node:sqlite` fallback).
 
+> Looking for step-by-step usage instructions (user signup, password reset, patient & admin guides)? See [USERS_GUIDE.md](USERS_GUIDE.md).
+>
 > Looking for architecture diagrams, full REST payload schemas, validation rules, and the component catalog? See [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md).
 
 ---
@@ -177,6 +179,7 @@ ruralclinic-pharmacy/
 ├── package.json
 ├── README.md
 ├── start.bat
+├── USERS_GUIDE.md                   # Role-by-role guide: signup, password reset, Admin & Patient features
 ├── vite.config.js
 ├── docs/
 │   └── DOCUMENTATION.md             # Full architecture, DB, API & component docs
