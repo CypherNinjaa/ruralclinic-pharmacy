@@ -13,7 +13,7 @@ import { Card, CardContent } from "../ui/card.jsx";
 
 export function PushNotificationCard({
   title = "Mobile & Browser Push Notifications",
-  description = "Receive instant Web Push notifications on your phone or browser even when this tab is in the background.",
+  description = "Receive Web Push alerts in the background on this device",
   extraAction = null,
 }) {
   const [status, setStatus] = useState({
@@ -102,18 +102,28 @@ export function PushNotificationCard({
 
   return (
     <Card>
-      <CardContent className="pt-5 space-y-3">
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+      <CardContent className="p-5 space-y-3">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-              <Smartphone className="h-5 w-5" aria-hidden="true" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/60 text-muted-foreground">
+              <Smartphone className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-semibold text-foreground">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h3 className="text-sm font-medium text-foreground">
                   {title}
                 </h3>
-                <Badge variant={status.subscribed ? "success" : "secondary"}>
+                <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      status.subscribed
+                        ? "bg-emerald-600"
+                        : status.permission === "denied"
+                          ? "bg-red-600"
+                          : "bg-border"
+                    }`}
+                    aria-hidden="true"
+                  />
                   {!status.supported
                     ? "Unsupported"
                     : status.subscribed
@@ -121,7 +131,7 @@ export function PushNotificationCard({
                       : status.permission === "denied"
                         ? "Blocked"
                         : "Not Subscribed"}
-                </Badge>
+                </span>
               </div>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {description}
@@ -139,7 +149,7 @@ export function PushNotificationCard({
                     onClick={handleTest}
                     disabled={busy}
                   >
-                    <Send className="h-3.5 w-3.5" />
+                    <Send className="h-4 w-4" />
                     Test Push
                   </Button>
                   <Button
@@ -148,14 +158,14 @@ export function PushNotificationCard({
                     onClick={handleDisable}
                     disabled={busy}
                   >
-                    <BellOff className="h-3.5 w-3.5" />
+                    <BellOff className="h-4 w-4" />
                     Disable
                   </Button>
                 </>
               ) : (
                 <Button size="sm" onClick={handleEnable} disabled={busy}>
-                  <Bell className="h-3.5 w-3.5" />
-                  {busy ? "Enabling…" : "Enable Mobile Push"}
+                  <Bell className="h-4 w-4" />
+                  {busy ? "Enabling" : "Enable Mobile Push"}
                 </Button>
               ))}
             {extraAction}

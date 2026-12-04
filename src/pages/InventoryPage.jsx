@@ -195,15 +195,15 @@ export function InventoryPage({ onInventoryChanged }) {
         }
       />
 
-      {/* Clean framed clinic shelf strip */}
+      {/* Clinic shelf overview */}
       <Card className="overflow-hidden">
         <div className="flex flex-col sm:flex-row">
-          <div className="flex-1 p-5 flex flex-col justify-center gap-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="secondary" className="font-mono">
-                {items.length} medicines tracked
-              </Badge>
-              <Badge variant="warning" className="font-mono">
+          <div className="flex-1 p-5 flex flex-col justify-center gap-2">
+            <div className="flex flex-wrap items-center gap-4 font-mono text-xs tabular-nums">
+              <span className="text-foreground font-medium">
+                {items.length} tracked
+              </span>
+              <span className="text-amber-700 font-medium">
                 {
                   items.filter(
                     (i) =>
@@ -211,14 +211,14 @@ export function InventoryPage({ onInventoryChanged }) {
                       i.stockQuantity <= (i.reorderThreshold ?? 10),
                   ).length
                 }{" "}
-                low
-              </Badge>
-              <Badge variant="destructive" className="font-mono">
-                {items.filter((i) => i.stockQuantity === 0).length} out
-              </Badge>
+                low stock
+              </span>
+              <span className="text-destructive font-medium">
+                {items.filter((i) => i.stockQuantity === 0).length} out of stock
+              </span>
             </div>
             <p className="text-sm text-muted-foreground">
-              Restocking above reorder level automatically resolves active low-stock alerts.
+              Restocking above the reorder threshold resolves active low-stock alerts automatically
             </p>
           </div>
           <img
@@ -239,7 +239,7 @@ export function InventoryPage({ onInventoryChanged }) {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search medicine, generic, category, or shelf…"
+                placeholder="Search"
                 className="pl-9"
               />
             </div>

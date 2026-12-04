@@ -6,7 +6,7 @@ import {
   CheckCircle2,
   Plus,
   Save,
-  Sparkles,
+  SearchCheck,
 } from "lucide-react";
 import {
   createPrescription,
@@ -556,11 +556,11 @@ export function NewPrescriptionPage({ onOpenDispense }) {
       {step === 4 && (
         <Card>
           <CardContent className="flex flex-col items-center py-10 text-center space-y-5">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-              <CheckCircle2 className="h-7 w-7" />
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700">
+              <CheckCircle2 className="h-6 w-6" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-xl font-bold text-foreground">
+              <h3 className="text-xl font-medium text-foreground">
                 {t("prescription.form.success_title")}
               </h3>
               <p className="font-mono text-sm text-primary">
@@ -607,7 +607,7 @@ export function NewPrescriptionPage({ onOpenDispense }) {
                   onClick={handleAutoMatch}
                   disabled={matching}
                 >
-                  <Sparkles className="h-4 w-4" />
+                  <SearchCheck className="h-4 w-4" />
                   {matching
                     ? t("dispense.step1.matching_banner")
                     : t("prescription.form.auto_match_btn")}

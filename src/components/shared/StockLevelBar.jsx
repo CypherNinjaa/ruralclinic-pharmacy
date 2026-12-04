@@ -13,11 +13,14 @@ export function StockLevelBar({ current, reorder = 10, className }) {
 
   return (
     <div
-      className={cn("h-2 w-full overflow-hidden rounded-full bg-muted", className)}
+      className={cn("h-1.5 w-full overflow-hidden rounded bg-muted", className)}
       title={`${current} / ${ceiling}`}
     >
       <div
-        className={cn("h-full rounded-full transition-all", barColor)}
+        className={cn(
+          "h-full rounded transition-[width,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          barColor,
+        )}
         style={{ width: `${pct}%` }}
       />
     </div>

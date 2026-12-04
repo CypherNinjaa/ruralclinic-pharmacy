@@ -7,7 +7,7 @@ export function LoadingSkeleton({ rows = 3 }) {
         {Array.from({ length: rows }).map((_, i) => (
           <div
             key={i}
-            className="h-4 animate-pulse rounded bg-muted"
+            className="h-4 rounded bg-muted/80"
             style={{ width: i === 0 ? "42%" : i === rows - 1 ? "68%" : "100%" }}
           />
         ))}

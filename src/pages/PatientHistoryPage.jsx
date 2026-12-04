@@ -14,7 +14,6 @@ import { PageHeader } from "../components/shared/PageHeader.jsx";
 import { StatusBadge } from "../components/shared/StatusBadge.jsx";
 import { WindowStatusBadge } from "../components/shared/WindowStatusBadge.jsx";
 import { Alert } from "../components/ui/alert.jsx";
-import { Badge } from "../components/ui/badge.jsx";
 import { Button } from "../components/ui/button.jsx";
 import { Card, CardContent } from "../components/ui/card.jsx";
 import { Input } from "../components/ui/input.jsx";
@@ -52,7 +51,7 @@ export function PatientHistoryPage({ user }) {
     <div className="space-y-6">
       <PageHeader
         title="Patient Prescription History"
-        subtitle={`Complete medical & dispensing record for ${user?.name || "Patient"} (${user?.patientId || "—"}).`}
+        subtitle={`Medical and dispensing timeline for ${user?.name || "Patient"} (${user?.patientId || "—"})`}
         actions={
           <Button variant="outline" size="sm" onClick={load} disabled={loading}>
             <RefreshCw
@@ -100,7 +99,7 @@ export function PatientHistoryPage({ user }) {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search RX ID, doctor, diagnosis, medicine…"
+                placeholder="Search"
                 className="pl-9"
               />
             </div>
@@ -112,7 +111,7 @@ export function PatientHistoryPage({ user }) {
             <EmptyState
               icon={History}
               title="No prescription history found"
-              description="No prescriptions matched your current filter."
+              description="No prescriptions matched this filter"
             />
           ) : (
             <div className="space-y-3">
@@ -128,11 +127,11 @@ export function PatientHistoryPage({ user }) {
                       onClick={() =>
                         setExpandedId(expanded ? null : rx.prescriptionId)
                       }
-                      className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-muted/30 cursor-pointer"
+                      className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40 cursor-pointer"
                     >
                       <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs font-bold text-primary">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="font-mono text-xs font-medium text-primary">
                             {rx.prescriptionId}
                           </span>
                           <StatusBadge status={rx.status} />
@@ -141,9 +140,9 @@ export function PatientHistoryPage({ user }) {
                             windowRemainingMs={rx.windowRemainingMs}
                             windowExpiresAt={rx.windowExpiresAt}
                           />
-                          <Badge variant="outline" className="font-mono">
+                          <span className="font-mono text-xs text-muted-foreground tabular-nums">
                             {rx.items?.length || 0} medicine(s)
-                          </Badge>
+                          </span>
                         </div>
                         <p className="text-sm font-medium text-foreground">
                           {rx.diagnosis || "Consultation"} — {rx.doctorName}

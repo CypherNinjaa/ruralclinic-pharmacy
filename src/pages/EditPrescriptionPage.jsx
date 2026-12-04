@@ -7,7 +7,7 @@ import {
   RotateCcw,
   Save,
   Search,
-  Sparkles,
+  SearchCheck,
 } from "lucide-react";
 import {
   getPrescription,
@@ -639,7 +639,7 @@ export function EditPrescriptionPage({
                 onClick={handleMatch}
                 disabled={matching || saving || isDispensed}
               >
-                <Sparkles className="h-4 w-4" />
+                <SearchCheck className="h-4 w-4" />
                 {matching
                   ? t("dispense.step1.matching_banner")
                   : t("prescription.form.auto_match_btn")}

@@ -15,7 +15,6 @@ import {
 } from "../lib/api.js";
 import { LanguageSwitcher } from "../components/layout/AppShell.jsx";
 import { Alert } from "../components/ui/alert.jsx";
-import { Badge } from "../components/ui/badge.jsx";
 import { Button } from "../components/ui/button.jsx";
 import {
   Card,
@@ -118,11 +117,11 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
       <header className="border-b border-border bg-card px-4 py-3 sm:px-8">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-              <Cross className="h-5 w-5" aria-hidden="true" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+              <Cross className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-base font-bold text-foreground">
+              <h1 className="text-[15px] font-medium text-foreground">
                 {t("app.title")}
               </h1>
               <p className="text-xs text-muted-foreground">
@@ -130,11 +129,12 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             {dbInfo?.db && (
-              <Badge variant="outline" className="hidden sm:inline-flex font-mono">
+              <span className="hidden sm:inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
                 {dbInfo.db === "mongodb" ? "MongoDB" : "SQLite"}
-              </Badge>
+              </span>
             )}
             <LanguageSwitcher compact />
           </div>
@@ -152,64 +152,61 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                 className="h-44 w-full object-cover border-b border-border"
               />
               <CardHeader>
-                <CardTitle className="text-xl">
+                <CardTitle className="text-lg">
                   Clinic Pharmacy Portal
                 </CardTitle>
                 <CardDescription>
-                  Sign in as a Patient to track your 3-day prescription dispensing window, history, and medicine stock availability—or sign in as Admin/Pharmacist to manage dispensing and inventory alerts.
+                  Track your 3-day prescription window, prescription history, and shelf stock availability, or sign in as Pharmacist to manage dispensing and stock alerts
                 </CardDescription>
               </CardHeader>
             </div>
             <CardContent className="space-y-2.5 pt-2">
-              <p className="text-xs font-semibold text-muted-foreground">
-                Quick Demo Access
+              <p className="text-xs font-medium text-muted-foreground">
+                Demo accounts
               </p>
               <div className="grid grid-cols-1 gap-2">
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
                   className="justify-between"
                   disabled={busy}
                   onClick={() => performLogin("patient", "PT-1003", "1234")}
                 >
                   <span className="inline-flex items-center gap-2">
-                    <User className="h-3.5 w-3.5 text-primary" />
+                    <User className="h-4 w-4 text-muted-foreground" />
                     Patient Demo (Suresh · PT-1003)
                   </span>
-                  <span className="font-mono text-[11px] text-muted-foreground">
+                  <span className="font-mono text-xs text-muted-foreground tabular-nums">
                     1234
                   </span>
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
                   className="justify-between"
                   disabled={busy}
                   onClick={() => performLogin("patient", "PT-1001", "1234")}
                 >
                   <span className="inline-flex items-center gap-2">
-                    <User className="h-3.5 w-3.5 text-primary" />
+                    <User className="h-4 w-4 text-muted-foreground" />
                     Patient History Demo (Ramesh · PT-1001)
                   </span>
-                  <span className="font-mono text-[11px] text-muted-foreground">
+                  <span className="font-mono text-xs text-muted-foreground tabular-nums">
                     1234
                   </span>
                 </Button>
                 <Button
                   type="button"
                   variant="secondary"
-                  size="sm"
                   className="justify-between"
                   disabled={busy}
                   onClick={() => performLogin("admin", "admin", "admin123")}
                 >
                   <span className="inline-flex items-center gap-2">
-                    <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+                    <ShieldCheck className="h-4 w-4 text-muted-foreground" />
                     Admin / Pharmacist Demo
                   </span>
-                  <span className="font-mono text-[11px] text-muted-foreground">
+                  <span className="font-mono text-xs text-muted-foreground tabular-nums">
                     admin123
                   </span>
                 </Button>
@@ -261,12 +258,12 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                 </CardTitle>
                 <CardDescription>
                   {mode === "admin"
-                    ? "Access full workbench, prescription append, dispensing, inventory & stock alerts."
+                    ? "Manage dispensing, prescription append, inventory, and stock alerts"
                     : mode === "register"
-                      ? "Create a portal account linked to your clinic Patient ID."
+                      ? "Create a portal account linked to your clinic Patient ID"
                       : mode === "forgot"
-                        ? "Submit a reset request to your Clinic Admin / Pharmacist, who will set a new password in Users & Access."
-                        : "Enter your Patient ID (e.g. PT-1003) or phone number and PIN."}
+                        ? "Send a reset request to your Clinic Admin / Pharmacist to set a new password"
+                        : "Enter your Patient ID or phone number and PIN"}
                 </CardDescription>
               </div>
             </CardHeader>
@@ -291,7 +288,7 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                       id="forgot-identifier"
                       value={forgotIdentifier}
                       onChange={(e) => setForgotIdentifier(e.target.value)}
-                      placeholder="e.g. PT-1003 or admin"
+                      placeholder="PT-1003 or admin"
                       className="font-mono"
                       required
                     />
@@ -302,7 +299,7 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                       id="forgot-note"
                       value={forgotNote}
                       onChange={(e) => setForgotNote(e.target.value)}
-                      placeholder="e.g. Forgot my PIN, waiting at counter"
+                      placeholder="Waiting at pharmacy counter"
                     />
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -320,7 +317,7 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                       disabled={busy}
                     >
                       <KeyRound className="h-4 w-4" />
-                      {busy ? "Sending Request…" : "Request Admin Password Reset"}
+                      {busy ? "Sending Request" : "Request Admin Password Reset"}
                     </Button>
                   </div>
                 </form>
@@ -335,7 +332,7 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                         id="reg-patient-id"
                         value={regPatientId}
                         onChange={(e) => setRegPatientId(e.target.value)}
-                        placeholder="e.g. PT-1006"
+                        placeholder="PT-1006"
                         className="font-mono"
                         required
                       />
@@ -360,7 +357,7 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                         id="reg-phone"
                         value={regPhone}
                         onChange={(e) => setRegPhone(e.target.value)}
-                        placeholder="e.g. 9800001006"
+                        placeholder="9800001006"
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -372,7 +369,7 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                         type="password"
                         value={regPassword}
                         onChange={(e) => setRegPassword(e.target.value)}
-                        placeholder="••••"
+                        placeholder="4+ characters"
                         required
                       />
                     </div>
@@ -384,7 +381,7 @@ export function LoginPage({ onLoginSuccess, dbInfo }) {
                     disabled={busy}
                   >
                     <UserPlus className="h-4 w-4" />
-                    {busy ? "Creating Account…" : "Create Patient Account"}
+                    {busy ? "Creating Account" : "Create Patient Account"}
                   </Button>
                 </form>
               ) : (

@@ -18,7 +18,6 @@ import { PushNotificationCard } from "../components/shared/PushNotificationCard.
 import { StatusBadge } from "../components/shared/StatusBadge.jsx";
 import { WindowStatusBadge } from "../components/shared/WindowStatusBadge.jsx";
 import { Alert } from "../components/ui/alert.jsx";
-import { Badge } from "../components/ui/badge.jsx";
 import { Button } from "../components/ui/button.jsx";
 import {
   Card,
@@ -107,8 +106,8 @@ export function PatientDashboardPage({ user, onNavigate }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Welcome, ${user?.name || "Patient"}`}
-        subtitle={`Patient ID: ${user?.patientId || "—"} · Track your 3-day open prescription window, clinic medicine stock status, and dispensing history.`}
+        title={user?.name || "Patient Portal"}
+        subtitle={`Patient ID ${user?.patientId || "—"} · 3-day prescription window and medicine stock`}
         actions={
           <>
             <Button variant="outline" size="sm" onClick={load} disabled={loading}>
@@ -131,17 +130,17 @@ export function PatientDashboardPage({ user, onNavigate }) {
 
       <PushNotificationCard
         title="Mobile Push Alerts for Your Prescriptions"
-        description="Get notified immediately when medicines are appended, your 3-day window is reopened, or your prescription is dispensed."
+        description="Receive updates when medicines are appended, a 3-day window reopens, or your prescription is dispensed"
       />
 
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-foreground">
+          <h3 className="text-[17px] font-medium text-foreground">
             Active Prescriptions & 3-Day Window
           </h3>
-          <Badge variant="outline" className="font-mono">
+          <span className="font-mono text-xs text-muted-foreground tabular-nums">
             {activeRx.length} active
-          </Badge>
+          </span>
         </div>
 
         {loading && !data ? (
@@ -150,7 +149,7 @@ export function PatientDashboardPage({ user, onNavigate }) {
           <EmptyState
             icon={CheckCircle2}
             title="No active pending prescriptions"
-            description="All your past prescriptions have been dispensed or archived. View your complete timeline in Patient History."
+            description="Past prescriptions are dispensed or archived"
             action={
               <Button size="sm" onClick={() => onNavigate("patient-history")}>
                 <History className="h-4 w-4" />
@@ -164,8 +163,8 @@ export function PatientDashboardPage({ user, onNavigate }) {
               <Card key={rx.prescriptionId}>
                 <CardHeader className="border-b border-border flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-sm font-bold text-primary">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="font-mono text-sm font-medium text-primary">
                         {rx.prescriptionId}
                       </span>
                       <StatusBadge status={rx.status} />
@@ -181,8 +180,8 @@ export function PatientDashboardPage({ user, onNavigate }) {
                       {rx.diagnosis ? ` — ${rx.diagnosis}` : ""}
                     </CardDescription>
                   </div>
-                  <p className="font-mono text-xs text-muted-foreground">
-                    Prescribed: {formatShortDate(rx.prescribedAt)}
+                  <p className="font-mono text-xs text-muted-foreground tabular-nums">
+                    Prescribed {formatShortDate(rx.prescribedAt)}
                   </p>
                 </CardHeader>
 
@@ -191,7 +190,7 @@ export function PatientDashboardPage({ user, onNavigate }) {
                     <Alert
                       variant="warning"
                       title="3-Day Window Expired"
-                      message="Please ask the clinic pharmacist or doctor to reopen the 3-day window before collecting these medicines."
+                      message="Ask the clinic pharmacist to reopen the 3-day window before collecting these medicines"
                     />
                   )}
 
@@ -199,17 +198,17 @@ export function PatientDashboardPage({ user, onNavigate }) {
                     {(rx.items || []).map((item, idx) => (
                       <div
                         key={idx}
-                        className="flex flex-col justify-between gap-2 px-3.5 py-2.5 sm:flex-row sm:items-center text-sm"
+                        className="flex flex-col justify-between gap-2 px-4 py-3 sm:flex-row sm:items-center text-sm"
                       >
                         <div className="flex items-start gap-2.5">
                           <Pill
-                            className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                            className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
                             aria-hidden="true"
                           />
                           <div>
-                            <p className="font-semibold text-foreground">
+                            <p className="font-medium text-foreground">
                               {item.medicineName}
-                              <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">
+                              <span className="ml-2 font-mono text-xs font-normal text-muted-foreground tabular-nums">
                                 {item.dosage} {item.dosageUnit} · Qty{" "}
                                 {item.quantity}
                               </span>
@@ -222,18 +221,18 @@ export function PatientDashboardPage({ user, onNavigate }) {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-3 shrink-0">
+                          {item.shelfLocation && (
+                            <span className="font-mono text-xs text-muted-foreground">
+                              {item.shelfLocation}
+                            </span>
+                          )}
                           <StatusBadge
                             status={STOCK_BADGE[item.stockState] || "info"}
                             label={
                               STOCK_LABEL[item.stockState] || item.stockState
                             }
                           />
-                          {item.shelfLocation && (
-                            <Badge variant="outline" className="font-mono">
-                              {item.shelfLocation}
-                            </Badge>
-                          )}
                         </div>
                       </div>
                     ))}

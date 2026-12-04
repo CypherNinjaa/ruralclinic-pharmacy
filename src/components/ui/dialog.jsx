@@ -33,7 +33,7 @@ export function Dialog({
     >
       <div
         className={cn(
-          "relative w-full max-w-lg rounded-xl border border-border bg-card text-card-foreground shadow-xl",
+          "relative w-full max-w-lg rounded-xl border border-border bg-card text-card-foreground shadow-[0_8px_24px_rgba(16,32,28,0.08)]",
           className,
         )}
         onClick={(e) => e.stopPropagation()}
@@ -42,7 +42,7 @@ export function Dialog({
           <div className="min-w-0">
             <h2
               id={labelledBy}
-              className="text-lg font-semibold leading-snug text-foreground"
+              className="text-lg font-medium leading-snug text-foreground"
             >
               {title}
             </h2>

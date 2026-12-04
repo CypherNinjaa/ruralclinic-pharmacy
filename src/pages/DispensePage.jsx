@@ -11,8 +11,8 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  SearchCheck,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import {
   dispensePrescription,
@@ -371,9 +371,9 @@ export function DispensePage({ initialPrescriptionId }) {
                 Append Medicine
               </Button>
             </div>
-            <div className="h-2 w-48 overflow-hidden rounded-full bg-muted">
+            <div className="h-1.5 w-48 overflow-hidden rounded bg-muted">
               <div
-                className="h-full rounded-full bg-primary transition-all"
+                className="h-full rounded bg-primary transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
                 style={{
                   width: `${((currentIdx + 1) / matchedItems.length) * 100}%`,
                 }}
@@ -388,7 +388,7 @@ export function DispensePage({ initialPrescriptionId }) {
                 <CardTitle>{t("dispense.step2.prescribed_card")}</CardTitle>
               </CardHeader>
               <CardContent className="pt-5 space-y-3">
-                <h3 className="text-xl font-bold text-foreground">
+                <h3 className="text-xl font-medium text-foreground">
                   {activeItem.prescriptionItem?.medicineName}
                 </h3>
                 <div className="grid grid-cols-2 gap-3 text-sm">
@@ -447,7 +447,7 @@ export function DispensePage({ initialPrescriptionId }) {
                 ) : (
                   <>
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-xl font-bold text-primary">
+                      <h3 className="text-xl font-medium text-primary">
                         {activeItem.matchedMedicineName}
                       </h3>
                       <Badge variant="outline" className="font-mono">
@@ -477,7 +477,7 @@ export function DispensePage({ initialPrescriptionId }) {
                           {t("dispense.step2.available_stock")}
                         </p>
                         <p
-                          className={`font-mono font-bold tabular-nums ${
+                          className={`font-mono font-medium tabular-nums ${
                             activeItem.availableQuantity <= 0
                               ? "text-destructive"
                               : activeItem.sufficientStock
@@ -741,7 +741,7 @@ export function DispensePage({ initialPrescriptionId }) {
               onClick={finalizeDispense}
               disabled={busy || !staffId.trim()}
             >
-              <Sparkles className="h-4 w-4" />
+              <SearchCheck className="h-4 w-4" />
               {busy ? t("common.loading") : t("dispense.step3.btn_dispense")}
             </Button>
           </div>
@@ -752,10 +752,10 @@ export function DispensePage({ initialPrescriptionId }) {
         <Card>
           <CardContent className="py-8 space-y-6">
             <div className="flex flex-col items-center text-center space-y-2">
-              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                <CheckCircle2 className="h-7 w-7" />
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700">
+                <CheckCircle2 className="h-6 w-6" />
               </div>
-              <h3 className="text-xl font-bold text-foreground">
+              <h3 className="text-xl font-medium text-foreground">
                 {t("dispense.step4.completed_title")}
               </h3>
               <p className="text-sm text-muted-foreground">

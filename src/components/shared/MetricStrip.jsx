@@ -1,27 +1,26 @@
 import { cn } from "../../lib/utils.js";
 
-const TONE_MAP = {
-  neutral: "border-border bg-card text-foreground",
-  success: "border-emerald-200 bg-card text-foreground",
-  warning: "border-amber-300 bg-amber-50/40 text-foreground",
-  destructive: "border-red-300 bg-red-50/40 text-foreground",
-  info: "border-blue-200 bg-blue-50/40 text-foreground",
+const VALUE_TONE_MAP = {
+  neutral: "text-foreground",
+  success: "text-foreground",
+  warning: "text-amber-700",
+  destructive: "text-destructive",
+  info: "text-primary",
 };
 
 const DOT_MAP = {
-  neutral: "bg-primary",
+  neutral: "bg-border",
   success: "bg-emerald-600",
   warning: "bg-amber-600",
   destructive: "bg-red-600",
-  info: "bg-blue-600",
+  info: "bg-primary",
 };
 
 export function MetricStrip({ items = [], loading = false }) {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {items.map((item) => {
         const tone = item.tone || "neutral";
-        const Icon = item.icon;
         const clickable = typeof item.onClick === "function";
         const Wrapper = clickable ? "button" : "div";
 
@@ -31,32 +30,32 @@ export function MetricStrip({ items = [], loading = false }) {
             type={clickable ? "button" : undefined}
             onClick={item.onClick}
             className={cn(
-              "flex flex-col justify-between rounded-xl border p-4 text-left shadow-2xs transition-colors",
-              TONE_MAP[tone],
-              clickable && "cursor-pointer hover:border-primary/50",
+              "flex flex-col justify-between rounded-xl border border-border bg-card p-5 text-left shadow-[0_1px_2px_rgba(16,32,28,0.04)] transition-[border-color,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]",
+              clickable && "cursor-pointer hover:border-primary/40 hover:bg-secondary/30",
             )}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <span
-                  className={cn("h-2 w-2 rounded-full", DOT_MAP[tone])}
-                  aria-hidden="true"
-                />
+              <span className="text-[13px] font-normal text-muted-foreground">
                 {item.label}
               </span>
-              {Icon && (
-                <Icon
-                  className="h-4 w-4 text-muted-foreground"
+              {tone !== "neutral" && (
+                <span
+                  className={cn("h-1.5 w-1.5 shrink-0 rounded-full", DOT_MAP[tone])}
                   aria-hidden="true"
                 />
               )}
             </div>
-            <div className="mt-3 flex items-baseline justify-between gap-2">
-              <span className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+            <div className="mt-4 flex items-baseline justify-between gap-2">
+              <span
+                className={cn(
+                  "font-mono text-[28px] leading-none font-medium tabular-nums",
+                  VALUE_TONE_MAP[tone],
+                )}
+              >
                 {loading ? "—" : item.value}
               </span>
               {item.hint && (
-                <span className="text-xs text-muted-foreground">
+                <span className="font-mono text-xs text-muted-foreground tabular-nums">
                   {item.hint}
                 </span>
               )}

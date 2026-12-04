@@ -415,8 +415,8 @@ export function AlertsPage({ onAlertsChanged }) {
                           key={n.channel}
                           className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-1"
                         >
-                          <span className="font-mono uppercase font-semibold">
-                            {n.channel}
+                          <span className="font-mono font-medium">
+                            {n.channel.toUpperCase()}
                           </span>
                           <Badge
                             variant={
@@ -508,7 +508,7 @@ export function AlertsPage({ onAlertsChanged }) {
                         {item.strength ? ` · ${item.strength}` : ""}
                       </p>
                     </TableCell>
-                    <TableCell className="font-mono font-bold tabular-nums">
+                    <TableCell className="font-mono font-medium tabular-nums">
                       <div className="flex flex-wrap items-center gap-2">
                         <span>
                           {item.stockQuantity} {item.unit || "units"}

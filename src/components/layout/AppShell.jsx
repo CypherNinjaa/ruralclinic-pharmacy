@@ -80,23 +80,24 @@ export function AppShell({
 
   const navItems = isAdmin
     ? [
-        { id: "overview", label: t("app.tabs.overview"), icon: LayoutDashboard },
-        { id: "new", label: t("app.tabs.new"), icon: FilePlus2 },
-        { id: "edit", label: t("app.tabs.edit"), icon: ClipboardEdit },
-        { id: "dispense", label: t("app.tabs.dispense"), icon: Pill },
-        { id: "inventory", label: t("app.tabs.inventory"), icon: Package },
-        { id: "history", label: t("app.tabs.history"), icon: History },
+        { id: "overview", label: t("app.tabs.overview"), shortLabel: "Home", icon: LayoutDashboard },
+        { id: "new", label: t("app.tabs.new"), shortLabel: "New", icon: FilePlus2 },
+        { id: "edit", label: t("app.tabs.edit"), shortLabel: "Edit", icon: ClipboardEdit },
+        { id: "dispense", label: t("app.tabs.dispense"), shortLabel: "Dispense", icon: Pill },
+        { id: "inventory", label: t("app.tabs.inventory"), shortLabel: "Stock", icon: Package },
+        { id: "history", label: t("app.tabs.history"), shortLabel: "History", icon: History },
         {
           id: "alerts",
           label: t("app.tabs.alerts"),
+          shortLabel: "Alerts",
           icon: BellRing,
           badge: alertCount > 0 ? alertCount : null,
         },
-        { id: "users", label: "Users & Access", icon: UserCog },
+        { id: "users", label: "Users & Access", shortLabel: "Users", icon: UserCog },
       ]
     : [
-        { id: "patient-dashboard", label: "My Dashboard", icon: LayoutDashboard },
-        { id: "patient-history", label: "My History", icon: History },
+        { id: "patient-dashboard", label: "My Dashboard", shortLabel: "Dashboard", icon: LayoutDashboard },
+        { id: "patient-history", label: "My History", shortLabel: "History", icon: History },
       ];
 
   const dbLabel =
@@ -113,15 +114,15 @@ export function AppShell({
         aria-label="Primary clinic navigation"
         className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-border lg:bg-card lg:sticky lg:top-0 lg:h-screen"
       >
-        <div className="flex items-center gap-3 border-b border-border px-5 py-4">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <Cross className="h-5 w-5" aria-hidden="true" />
+        <div className="flex items-center gap-3 border-b border-border px-4 py-4">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <Cross className="h-4 w-4" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <h1 className="truncate text-base font-bold text-foreground">
+            <h1 className="truncate text-[15px] font-medium text-foreground">
               {t("app.title")}
             </h1>
-            <p className="text-xs leading-snug text-muted-foreground">
+            <p className="truncate text-xs text-muted-foreground">
               {t("app.subtitle")}
             </p>
           </div>
@@ -144,59 +145,67 @@ export function AppShell({
                 aria-selected={active}
                 onClick={() => onSelectTab(item.id)}
                 className={cn(
-                  "flex w-full items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors cursor-pointer",
+                  "flex h-9 w-full items-center justify-between gap-2.5 rounded-lg px-3 text-left text-sm transition-[color,background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer",
                   active
-                    ? "bg-primary text-primary-foreground shadow-2xs"
-                    : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+                    ? "border border-primary/15 bg-accent/80 font-medium text-accent-foreground"
+                    : "border border-transparent font-normal text-muted-foreground hover:bg-secondary/70 hover:text-foreground",
                 )}
               >
                 <span className="flex items-center gap-2.5 truncate">
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <Icon
+                    className={cn(
+                      "h-4 w-4 shrink-0",
+                      active ? "text-primary" : "text-muted-foreground",
+                    )}
+                    aria-hidden="true"
+                  />
                   <span className="truncate">{item.label}</span>
                 </span>
                 {item.badge != null && (
-                  <Badge
-                    variant={active ? "secondary" : "destructive"}
-                    className="font-mono text-[11px] tabular-nums"
+                  <span
+                    className={cn(
+                      "font-mono text-xs tabular-nums",
+                      active ? "font-medium text-primary" : "font-medium text-destructive",
+                    )}
                   >
                     {item.badge}
-                  </Badge>
+                  </span>
                 )}
               </button>
             );
           })}
         </nav>
 
-        <div className="space-y-2.5 border-t border-border p-4">
+        <div className="space-y-3 border-t border-border p-4">
           {user && (
-            <div className="rounded-lg border border-border bg-muted/45 px-3 py-2 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-foreground truncate">
+            <div className="space-y-0.5 px-1">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-medium text-foreground truncate">
                   {isAdmin ? (
-                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-primary" />
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-muted-foreground" />
                   ) : (
-                    <User className="h-3.5 w-3.5 shrink-0 text-primary" />
+                    <User className="h-4 w-4 shrink-0 text-muted-foreground" />
                   )}
                   <span className="truncate">{user.name}</span>
                 </span>
-                <Badge variant="secondary" className="uppercase text-[10px]">
-                  {user.role}
-                </Badge>
+                <span className="shrink-0 text-[11px] text-muted-foreground">
+                  {isAdmin ? "Admin" : "Patient"}
+                </span>
               </div>
-              <p className="mt-0.5 font-mono text-[11px] text-muted-foreground truncate">
+              <p className="pl-5.5 font-mono text-[11px] text-muted-foreground truncate">
                 {isAdmin ? user.staffId || user.username : user.patientId}
               </p>
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-              <Database className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              {dbLabel}
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-muted/60 px-3 py-2 text-xs">
+            <span className="inline-flex items-center gap-2 text-muted-foreground">
+              <Database className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="text-foreground">{dbLabel}</span>
             </span>
             <span
               className={cn(
-                "h-2 w-2 rounded-full",
+                "h-1.5 w-1.5 rounded-full",
                 dbInfo?.db === "mongodb"
                   ? "bg-emerald-600"
                   : dbInfo?.db === "sqlite"
@@ -236,21 +245,21 @@ export function AppShell({
       </aside>
 
       {/* Mobile Top Header */}
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 lg:hidden">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border bg-card px-3 py-2.5 lg:hidden">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <Cross className="h-4 w-4" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <h1 className="truncate text-sm font-bold text-foreground">
+            <h1 className="truncate text-[13px] leading-tight font-medium text-foreground">
               {t("app.title")}
             </h1>
-            <p className="truncate text-[11px] text-muted-foreground">
-              {user ? `${user.name} (${user.role})` : dbLabel}
+            <p className="truncate text-[11px] leading-tight text-muted-foreground">
+              {user ? `${user.name} · ${user.role === "admin" ? "Admin" : "Patient"}` : dbLabel}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           <LanguageSwitcher compact />
           <Button
             variant="outline"
@@ -284,7 +293,10 @@ export function AppShell({
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile clinic navigation"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-border bg-card px-1 py-1.5 lg:hidden overflow-x-auto"
+        style={{
+          gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))`,
+        }}
+        className="fixed inset-x-0 bottom-0 z-30 grid items-center border-t border-border bg-card px-1 py-1.5 lg:hidden"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -295,14 +307,16 @@ export function AppShell({
               type="button"
               onClick={() => onSelectTab(item.id)}
               className={cn(
-                "relative flex min-w-[54px] flex-col items-center gap-0.5 rounded-lg px-2 py-1 text-[11px] font-medium cursor-pointer",
-                active ? "text-primary font-semibold" : "text-muted-foreground",
+                "relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 py-1 text-[10px] transition-colors cursor-pointer",
+                active ? "font-medium text-primary" : "font-normal text-muted-foreground",
               )}
             >
-              <Icon className="h-4 w-4" aria-hidden="true" />
-              <span className="max-w-[64px] truncate">{item.label}</span>
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="w-full truncate text-center">
+                {item.shortLabel || item.label}
+              </span>
               {item.badge != null && (
-                <span className="absolute right-1 top-0.5 h-2 w-2 rounded-full bg-red-600" />
+                <span className="absolute right-2 top-0.5 h-1.5 w-1.5 rounded-full bg-red-600" />
               )}
             </button>
           );

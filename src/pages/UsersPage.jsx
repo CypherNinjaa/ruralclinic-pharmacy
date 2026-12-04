@@ -213,7 +213,7 @@ export function UsersPage({ currentUser }) {
     <div className="space-y-6">
       <PageHeader
         title="Users & Password Access"
-        subtitle="Create patient or admin accounts and reset forgotten passwords directly."
+        subtitle="Create patient or admin accounts and reset passwords directly"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" onClick={load}>
@@ -245,39 +245,35 @@ export function UsersPage({ currentUser }) {
 
       {/* Pending Password Reset Requests */}
       {pendingResets.length > 0 && (
-        <Card className="border-amber-300 bg-amber-50/40">
+        <Card className="border-l-2 border-l-amber-600">
           <CardHeader className="border-b border-border pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <KeyRound className="h-4 w-4 text-amber-700" />
+            <CardTitle className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-amber-600" aria-hidden="true" />
               Pending Password Reset Requests ({pendingResets.length})
             </CardTitle>
           </CardHeader>
-          <CardContent className="pt-4 space-y-2.5">
+          <CardContent className="pt-4 space-y-2">
             {pendingResets.map((reqItem) => {
               const targetUser = users.find((u) => u._id === reqItem.userId);
               return (
                 <div
                   key={reqItem._id}
-                  className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-3 sm:flex-row sm:items-center"
+                  className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-muted/30 p-3 sm:flex-row sm:items-center"
                 >
                   <div className="space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-sm text-foreground">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="font-medium text-sm text-foreground">
                         {reqItem.userName}
                       </span>
-                      <Badge variant="outline" className="font-mono text-xs">
+                      <span className="font-mono text-xs text-muted-foreground">
                         {reqItem.identifier}
-                      </Badge>
-                      <Badge
-                        variant={
-                          reqItem.userRole === "admin" ? "info" : "secondary"
-                        }
-                      >
-                        {reqItem.userRole}
-                      </Badge>
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        · {reqItem.userRole === "admin" ? "Admin" : "Patient"}
+                      </span>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      Requested: {formatDateTime(reqItem.createdAt)}
+                      Requested {formatDateTime(reqItem.createdAt)}
                       {reqItem.note ? ` · "${reqItem.note}"` : ""}
                     </p>
                   </div>
@@ -287,7 +283,7 @@ export function UsersPage({ currentUser }) {
                         size="sm"
                         onClick={() => openResetModal(targetUser)}
                       >
-                        <KeyRound className="h-3.5 w-3.5" />
+                        <KeyRound className="h-4 w-4" />
                         Set New Password
                       </Button>
                     )}
@@ -296,7 +292,7 @@ export function UsersPage({ currentUser }) {
                       variant="outline"
                       onClick={() => handleDismissRequest(reqItem._id)}
                     >
-                      <X className="h-3.5 w-3.5" />
+                      <X className="h-4 w-4" />
                       Dismiss
                     </Button>
                   </div>
@@ -336,7 +332,7 @@ export function UsersPage({ currentUser }) {
             id="users-search-input"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name, ID, phone…"
+            placeholder="Search"
             className="pl-9"
           />
         </div>
@@ -349,7 +345,7 @@ export function UsersPage({ currentUser }) {
         <EmptyState
           icon={Users}
           title="No matching user accounts"
-          description="Try clearing your filter or create a new patient or admin account."
+          description="Clear the filter or create a new patient or admin account"
         />
       ) : (
         <Card>
@@ -370,14 +366,14 @@ export function UsersPage({ currentUser }) {
                   return (
                     <TableRow key={u._id}>
                       <TableCell>
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold">{u.name}</span>
-                          {isSelf && (
-                            <Badge variant="outline" className="text-[10px]">
-                              You
-                            </Badge>
-                          )}
-                        </div>
+                        <span className="font-medium text-foreground">
+                          {u.name}
+                        </span>
+                        {isSelf && (
+                          <span className="ml-2 text-xs text-muted-foreground">
+                            (You)
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell>
                         <Badge
@@ -386,10 +382,10 @@ export function UsersPage({ currentUser }) {
                           {u.role === "admin" ? "Admin / Staff" : "Patient"}
                         </Badge>
                       </TableCell>
-                      <TableCell className="font-mono text-xs">
+                      <TableCell className="font-mono text-xs tabular-nums">
                         {u.patientId || u.username}
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
+                      <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
                         {u.staffId || u.phone || "—"}
                       </TableCell>
                       <TableCell className="text-right">
@@ -398,7 +394,7 @@ export function UsersPage({ currentUser }) {
                           variant="outline"
                           onClick={() => openResetModal(u)}
                         >
-                          <KeyRound className="h-3.5 w-3.5" />
+                          <KeyRound className="h-4 w-4" />
                           Reset Password
                         </Button>
                       </TableCell>
@@ -548,7 +544,7 @@ export function UsersPage({ currentUser }) {
               onChange={(e) =>
                 setNewUser((p) => ({ ...p, password: e.target.value }))
               }
-              placeholder="••••"
+              placeholder="4+ characters"
               required
             />
           </div>

@@ -9,7 +9,7 @@ export function PageHeader({ title, subtitle, actions, className }) {
       )}
     >
       <div className="space-y-1">
-        <h2 className="text-2xl font-bold tracking-tight text-foreground">
+        <h2 className="text-[28px] leading-[1.15] font-medium tracking-[-0.02em] text-foreground">
           {title}
         </h2>
         {subtitle && (

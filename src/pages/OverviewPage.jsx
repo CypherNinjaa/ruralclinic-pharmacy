@@ -330,7 +330,7 @@ export function OverviewPage({ onNavigate, onOpenPrescription, onSummaryLoad }) 
             />
             <CardContent className="pt-4 space-y-3">
               <div>
-                <h3 className="text-base font-semibold text-foreground">
+                <h3 className="text-[15px] font-medium text-foreground">
                   {t("app.title")}
                 </h3>
                 <p className="mt-0.5 text-xs text-muted-foreground">
