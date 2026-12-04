@@ -31,6 +31,7 @@ import {
   sanitizeUser,
   seedUsers,
   updateUserPassword,
+  updateUserProfile,
   verifyPassword,
 } from "./auth.js";
 import {
@@ -195,6 +196,64 @@ app.post("/api/auth/register", async (req, res) => {
 
 app.get("/api/auth/me", requireAuth, (req, res) => {
   res.json({ success: true, data: req.user });
+});
+
+app.put("/api/auth/profile", requireAuth, async (req, res) => {
+  const result = await updateUserProfile(req.user._id, req.body || {});
+  if (result.notFound) return fail(res, 404, "User account not found.");
+  if (result.conflict) return fail(res, 409, result.conflict);
+  if (result.errors?.length) {
+    return fail(res, 422, "Validation failed.", result.errors);
+  }
+
+  await logActivity({
+    type: "auth",
+    title: `Updated profile for ${result.user.name}`,
+    details: result.user.patientId || result.user.username,
+    status: "info",
+    refId: result.user._id,
+  });
+
+  res.json({
+    success: true,
+    message: "Profile updated.",
+    data: result.user,
+  });
+});
+
+app.put("/api/auth/password", requireAuth, async (req, res) => {
+  const currentPassword = String(req.body?.currentPassword ?? "");
+  const newPassword = String(req.body?.newPassword ?? "");
+  if (!currentPassword) {
+    return fail(res, 422, "Current password / PIN is required.");
+  }
+  const userDoc = await Users.get(req.user._id);
+  if (!userDoc || !verifyPassword(currentPassword, userDoc.passwordHash)) {
+    return fail(res, 401, "Current password / PIN is incorrect.");
+  }
+
+  const result = await updateUserPassword(
+    req.user._id,
+    newPassword,
+    req.authToken,
+  );
+  if (result.errors?.length) {
+    return fail(res, 422, "Validation failed.", result.errors);
+  }
+
+  await logActivity({
+    type: "auth",
+    title: `${result.user.name} changed account password`,
+    details: result.user.patientId || result.user.username,
+    status: "info",
+    refId: result.user._id,
+  });
+
+  res.json({
+    success: true,
+    message: "Password updated.",
+    data: result.user,
+  });
 });
 
 app.post("/api/auth/logout", requireAuth, async (req, res) => {
@@ -1567,6 +1626,9 @@ app.get("/api/patient/dashboard", requireAuth, async (req, res) => {
         patientId: targetPatientId,
         name: req.user.name,
         phone: req.user.phone || "",
+        age: req.user.age ?? null,
+        gender: req.user.gender || "",
+        address: req.user.address || "",
       },
       stats: {
         totalPrescriptions: patientRx.length,
@@ -1576,7 +1638,7 @@ app.get("/api/patient/dashboard", requireAuth, async (req, res) => {
         expiredCount,
       },
       activePrescriptions,
-      recentHistory: patientRx.slice(0, 6),
+      recentHistory: patientRx,
     },
   });
 });

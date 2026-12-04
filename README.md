@@ -11,7 +11,7 @@ A clinical prescription dispensing, inventory safety, and stock-alert portal bui
 ## Core Capabilities
 
 - **Role-Based Authentication & Admin User Management**: Dedicated login, self-registration (`Register`), and `"Forgot Password?"` recovery requests (`LoginPage`) supporting **Admin / Pharmacist** staff (`admin` / `admin123`) and **Patient** accounts (`PT-1001`–`PT-1005` / `1234`) backed by scrypt hashing and Bearer sessions (`backend/auth.js`). Admins can create new Patient or Admin accounts and reset/change any user's password in `UsersPage`.
-- **Patient Dashboard & History**: Patients view their active prescriptions, 3-day open window countdowns, live clinic medicine availability (`In Stock`, `Low Stock`, `Out of Stock`) in `PatientDashboardPage`, and searchable/filterable prescription timelines in `PatientHistoryPage`.
+- **Patient Dashboard, Profile & Always-Open History**: Patients view their KPIs, manage personal details & PIN (**`My Profile`** via `PUT /api/auth/profile` & `PUT /api/auth/password`), track active 3-day windows & live clinic medicine stock (`In Stock`, `Low Stock`, `Out of Stock`), and see their **complete Prescription & Dispensing History automatically** right on `PatientDashboardPage` (plus standalone `PatientHistoryPage`).
 - **Prescription Management & Append**: Multi-step prescription creation (`NewPrescriptionPage`), diff-tracking editing (`EditPrescriptionPage`), and an **Append Medicines** workflow (`POST /api/prescriptions/:id/append`, `AppendPrescriptionDialog`) to add follow-up medicines to existing non-dispensed prescriptions without overwriting history.
 - **3-Day (72-Hour) Dispensing Window**: Prescriptions include an enforced 72-hour active window (`WindowStatusBadge`), automatic `422` protection against expired matching/dispensing, and an Admin **Reopen 3-Day Window** action (`POST /api/prescriptions/:id/reopen-window`).
 - **Smart Inventory Matching & Dispensing**: 4-tier matching engine (`exact`, `generic`, `alternative`, `unmatched`), 4-step physical verification & `Staff ID` authorization (`DispensePage`), printable receipts, and searchable audit logs (`HistoryPage`).
@@ -268,6 +268,8 @@ All endpoints are served under `/api`. See [docs/DOCUMENTATION.md](docs/DOCUMENT
 | **Auth & Accounts** | `POST /api/auth/login` | Sign in with Admin (`admin`) or Patient ID (`PT-1001`) credentials |
 | | `POST /api/auth/register` | Register a new Patient self-service account |
 | | `GET /api/auth/me` | Return current authenticated user profile |
+| | `PUT /api/auth/profile` | Update signed-in user profile (`name`, `phone`, `age`, `gender`, `address`) |
+| | `PUT /api/auth/password` | Change password/PIN for signed-in user after verifying current PIN |
 | | `POST /api/auth/logout` | Invalidate the active Bearer session |
 | | `POST /api/auth/forgot-password` | Submit an admin-assisted password reset request for a Patient or Admin account |
 | **Admin Users** | `GET /api/admin/users` | List all user accounts with role & search filters *(Admin)* |

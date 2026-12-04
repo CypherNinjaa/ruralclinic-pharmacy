@@ -61,6 +61,18 @@ export const registerPatient = (payload) =>
 
 export const getCurrentUser = () => request("/auth/me");
 
+export const updateMyProfile = (payload) =>
+  request("/auth/profile", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+
+export const changeMyPassword = (payload) =>
+  request("/auth/password", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+
 export const logoutUser = () =>
   request("/auth/logout", { method: "POST" }).catch(() => {});
 

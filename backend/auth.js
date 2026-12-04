@@ -380,3 +380,91 @@ export async function updateUserPassword(userId, newPassword, exceptToken = null
 
   return { user: sanitizeUser(updated), errors: [] };
 }
+
+export async function updateUserProfile(
+  userId,
+  { name, phone, age, gender, address },
+) {
+  const existing = await Users.get(userId);
+  if (!existing) return { notFound: true };
+
+  const cleanName = str(name ?? existing.name, 100);
+  const cleanPhone =
+    phone !== undefined ? str(phone, 30) : str(existing.phone || "", 30);
+  const cleanGender =
+    gender !== undefined ? norm(gender) : norm(existing.gender || "");
+  const cleanAddress =
+    address !== undefined
+      ? str(address, 200)
+      : str(existing.address || "", 200);
+
+  let cleanAge = existing.age ?? null;
+  if (age !== undefined) {
+    if (age === "" || age === null) {
+      cleanAge = null;
+    } else {
+      const parsedAge = Number(age);
+      cleanAge = Number.isNaN(parsedAge) ? NaN : parsedAge;
+    }
+  }
+
+  const errors = [];
+  if (cleanName.length < 2) {
+    errors.push({
+      field: "name",
+      message: "Full name must be at least 2 characters.",
+    });
+  }
+  if (cleanPhone && !/^[0-9+\-\s()]{6,25}$/.test(cleanPhone)) {
+    errors.push({
+      field: "phone",
+      message: "Phone number must be 6–25 digits or phone characters.",
+    });
+  }
+  if (
+    cleanAge !== null &&
+    (!Number.isInteger(cleanAge) || cleanAge < 0 || cleanAge > 130)
+  ) {
+    errors.push({
+      field: "age",
+      message: "Age must be a whole number between 0 and 130.",
+    });
+  }
+  if (cleanGender && !["male", "female", "other"].includes(cleanGender)) {
+    errors.push({
+      field: "gender",
+      message: "Gender must be male, female, or other.",
+    });
+  }
+
+  if (errors.length > 0) {
+    return { errors };
+  }
+
+  if (cleanPhone) {
+    const allUsers = await Users.all();
+    const conflictPhone = allUsers.find(
+      (u) =>
+        u._id !== existing._id &&
+        u.role === existing.role &&
+        norm(u.phone) === norm(cleanPhone),
+    );
+    if (conflictPhone) {
+      return {
+        conflict: `Phone number ${cleanPhone} is already linked to another account.`,
+      };
+    }
+  }
+
+  const saved = await Users.save(existing._id, {
+    ...existing,
+    name: cleanName,
+    phone: cleanPhone,
+    age: cleanAge,
+    gender: cleanGender || "",
+    address: cleanAddress,
+    updatedAt: new Date().toISOString(),
+  });
+
+  return { errors: [], user: sanitizeUser(saved) };
+}

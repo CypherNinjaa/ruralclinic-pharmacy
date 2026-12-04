@@ -104,6 +104,14 @@ export function App() {
     setSelectedRxId(null);
   };
 
+  const handleUserUpdated = (updatedUser) => {
+    const token = getAuthToken();
+    if (token && updatedUser) {
+      setAuthSession(token, updatedUser);
+    }
+    setUser(updatedUser);
+  };
+
   const openPrescriptionIn = (tab, rxId) => {
     setSelectedRxId(rxId);
     setActiveTab(tab);
@@ -142,7 +150,11 @@ export function App() {
       {isPatient ? (
         <>
           {activeTab === "patient-dashboard" && (
-            <PatientDashboardPage user={user} onNavigate={handleSelectTab} />
+            <PatientDashboardPage
+              user={user}
+              onNavigate={handleSelectTab}
+              onUserUpdated={handleUserUpdated}
+            />
           )}
           {activeTab === "patient-history" && (
             <PatientHistoryPage user={user} />
